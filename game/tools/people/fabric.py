@@ -208,7 +208,14 @@ def carve(w=128, h=256, seed=3):
     """雕出来的头发上那几道柔和的沟：比发丝宽、比发丝软，用在白发上。返回 (颜色, 法线)"""
     r = np.random.default_rng(seed); x = np.arange(w)[None] / w; y = np.arange(h)[:, None] / h; E = [0, .30, .56, .80]; e = [c + .030 * np.sin(TAU * (y * (1 + i % 2) + r.random())) for i, c in enumerate(E)]; e.append(e[0] + 1); z = np.zeros((h, w)); u = (x - e[0]) % 1.0 + e[0]
     for i in range(4): a, b = e[i], e[i + 1]; t = (u - a) / (b - a); z = np.where((t >= 0) & (t < 1), np.sin(np.pi * np.clip(t, 0, 1)) ** .62 * (.72 + .28 * np.sin(TAU * (y + i * .3))), z)
-    return webp(Image.fromarray(np.repeat(((.925 + .075 * z) * 255).round().astype(np.uint8)[..., None], 3, 2)), 80), bumps(z, .44, 84)
+    return webp(Image.fromarray(np.repeat(((.960 + .040 * z) * 255).round().astype(np.uint8)[..., None], 3, 2)), 80), bumps(z, .24, 84)
+
+
+def comb(w=96, h=256, seed=6):
+    """一格正好是一股头发：两边是股与股之间的沟，中间还有两道更浅的细丝，左右接得上。返回 (颜色, 法线)"""
+    r = np.random.default_rng(seed); x = np.arange(w)[None] / w; y = np.arange(h)[:, None] / h; z = np.ones((h, w)); near = lambda c, s: np.exp(-(((x - c + .5) % 1 - .5) / s) ** 2)
+    for c, s, a in ((0, .150, .50), (.335, .070, .15), (.655, .075, .12)): z -= near(c + .018 * np.sin(TAU * (y * (1 + (c > 0)) + r.random())) * (c > 0), s) * a * (1 - .45 * (c > 0) * (1 + np.sin(TAU * (y * 2 + r.random()))))
+    c = np.clip(.88 + .12 * z, 0, 1)[..., None] ** np.array([1., 1.08, 1.12]); return webp(Image.fromarray((c * 255).round().astype(np.uint8)), 82), bumps(z, .55, 84)
 
 
 if __name__ == '__main__':

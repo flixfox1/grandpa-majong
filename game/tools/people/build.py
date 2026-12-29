@@ -14,8 +14,8 @@ from figure import mir
 
 
 class Piece:
-    """一块网格：形状、颜色、贴图坐标、挂在哪。fn 是距离场；geo 给了就直接用现成的网格（头发）。hide=False 表示它不会挡住别的块（镜片、项链这类），limb 表示它跟着手臂走"""
-    def __init__(s, name, fn, box, h, tris, mat, rgb, uv=None, bone=None, twin=None, hide=True, trim=True, ao=True, weights=None, geo=None, limb=False): s.__dict__.update({k: v for k, v in locals().items() if k != 's'})
+    """一块网格：形状、颜色、贴图坐标、挂在哪。fn 是距离场；geo 给了就直接用现成的网格（头发）。hide=False 表示它不会挡住别的块（镜片、项链这类），limb 表示它跟着手臂走，blend 是明暗跟邻居匀几遍"""
+    def __init__(s, name, fn, box, h, tris, mat, rgb, uv=None, bone=None, twin=None, hide=True, trim=True, ao=True, weights=None, geo=None, limb=False, blend=0): s.__dict__.update({k: v for k, v in locals().items() if k != 's'})
 
 
 def near(q, p, m=.053):
@@ -30,6 +30,13 @@ def settle(a, v, f, others):
     e = np.vstack([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); e = np.vstack([e, e[:, ::-1]]); w = (~hid).astype(float); a = a * w
     for _ in range(6): s, k = a * w * 4, w * 4; np.add.at(s, e[:, 0], a[e[:, 1]] * w[e[:, 1]]); np.add.at(k, e[:, 0], w[e[:, 1]]); n = np.where(k > 0, s / np.maximum(k, 1e-9), a); a = np.where(hid, n, a); w = np.where(hid & (k > 0), 1.0, w)
     return np.where(w > 0, a, 0.6)
+
+
+def blend(v, f, a, turns):
+    """同一个位置的点算一个点，跟邻居匀几遍"""
+    _, k = np.unique(np.round(v, 6), axis=0, return_inverse=True); k = k.ravel(); T = k[f]; e = np.vstack([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]); e = np.vstack([e, e[:, ::-1]]); m = k.max() + 1; c = np.bincount(k, a, m) / np.bincount(k, minlength=m); w = 1 + np.bincount(e[:, 0], minlength=m)
+    for _ in range(turns): c = (c + np.bincount(e[:, 0], c[e[:, 1]], m)) / w
+    return c[k]
 
 
 def shaded(kind, rgb, ao):
@@ -85,7 +92,7 @@ def heads(g, who, solid, world, M):
 def make(id, out=OUT, stand=False):
     t0 = time.time(); from cast import CAST; from face import Face; import fabric; who = CAST[id](stand); fig, pieces, mats = who['fig'], who['pieces'], who['mats']; sways = who.get('sway', []); loose = {n for s in sways for n in s.on}; more = [b for s in sways for b in s.bones]; extras = dict(who['extras']); order = ORDER + [n for n, _, _ in more]
     extras['springs'] = [dict(bones=n, end=e, stiff=a, drag=b, grav=c, r=r) for s in sways for n, e, a, b, c, r in s.chains]; g = Glb(fig.joints, extras, more); f0 = Face(fig, who['look']); tex = {**who.get('tex', {}), 'face': f0.paint(who['tone']), 'iris': f0.iris()}
-    if any(q.mat == 'hair' for q in pieces): k = mats['hair']['tex']; tex.update(zip((k, k + '_n'), getattr(fabric, k)()))
+    k = mats['hair'].get('tex') if any(q.mat == 'hair' for q in pieces) else None; tex.update(zip((k, k + '_n'), getattr(fabric, k)()) if k else ())
     tx = {k: g.texture(v, k not in ('face', 'iris')) for k, v in tex.items()}; M = {k: g.material(k, **{**m, **{t: tx[m[t]] for t in ('tex', 'nrm') if t in m}}) for k, m in mats.items() if k in ('face', 'eye', 'lash') or any(q.mat == k for q in pieces)}; geo = {q.name: q.geo() if q.geo else mesh(q.fn, *q.box, q.h, q.tris) for q in pieces if q.name != 'head'}
     solid = [q for q in pieces if q.hide and not q.twin]; around = lambda L: field([(q.fn, q.box) for q in L], (-.29, -.52, -.24), (.29, .20, .30)); world = around(solid); apart = {k: around([q for q in solid if q.limb == k]) for k in (True, False)}; face, total = heads(g, who, solid, world, M); rep = [f'face {total}']; batch = {}
     for q in pieces:
@@ -99,6 +106,7 @@ def make(id, out=OUT, stand=False):
         if not len(f): continue
         own = joint(who) if q.name == 'skin' else q.fn; n = unit(grad(own, v, .0006)) if nrm is None else nrm; dim = shade(world if not q.twin else q.fn, own, v, n); dim = dim if q.twin or q.bone else .4 * dim + .6 * shade(apart[q.limb], own, v, n); ao = settle(dim, v, f, [o for o in solid if o is not q and not q.twin and not (q.name == 'ears' and o.name == 'head')]) if q.ao else np.ones(len(v))
         if q.name == 'ears': k = rise(fig.head(v, False) - fig.head(v), .0002, .0022); T, a = who['cheek']; ao = ao * k + a[T.query(v)[1]] * (1 - k)          # 耳朵的边缘接着脸颊的明暗
+        if q.blend: ao = blend(v, f, ao, q.blend)
         if rgb is None: rgb = q.rgb(v, n) if callable(q.rgb) else np.tile(np.asarray(q.rgb, float), (len(v), 1))
         if q.uv: r = q.uv(v, n, f); uv, (v, f, n, rgb, ao) = (r, (v, f, n, rgb, ao)) if not isinstance(r, tuple) else (r[0], (v[r[1]], r[2], n[r[1]], rgb[r[1]], ao[r[1]]))
         col = shaded(q.mat, rgb, ao); total += len(f) * (2 if q.twin else 1); rep.append(f'{q.name} {len(f)}')
