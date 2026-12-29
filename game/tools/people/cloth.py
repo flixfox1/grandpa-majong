@@ -166,13 +166,13 @@ def loop(fn, low, r=.030, top=302, lift=.0022, n=140, span=165, sharp=1.6):
 def spaced(P, gap): s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; t = np.arange(gap / 2, s[-1], gap); return np.column_stack([np.interp(t, s, P[:, k]) for k in range(3)])
 
 
-def glasses(eye, w, h, r, z, y=0.0, round_=4.0, bridge=(.40, .0030), mid=None, ear=(.121, -.004, .014), end=(.124, -.012, -.010), temple=(.0052, .0026), brow=0.0, hinge=None, bow=2.6, taper=0.0):
-    """镜框。eye 是镜片中心离中线多远；w h 半宽半高；r 框有多粗（半径）；round_ 越大越方；bridge 鼻梁在多高（几成 h）、多粗；mid ear end 镜腿经过哪里、搭在耳朵哪里、收在哪；temple 镜腿半高、半厚；brow 上沿加粗；hinge 是镜框外上角接镜腿的那一块（偏多少, 半长宽高）；taper 让镜片上宽下窄。返回 (框, 镜片)"""
+def glasses(eye, w, h, r, z, y=0.0, round_=4.0, bridge=(.40, .0030), mid=None, ear=(.121, -.004, .014), end=(.124, -.012, -.010), temple=(.0052, .0026), brow=0.0, hinge=None, bow=2.6, taper=0.0, thin=1.0):
+    """镜框。eye 是镜片中心离中线多远；w h 半宽半高；r 框有多粗（半径）；round_ 越大越方；bridge 鼻梁在多高（几成 h）、多粗；mid ear end 镜腿经过哪里、搭在耳朵哪里、收在哪；temple 镜腿半高、半厚；brow 上沿加粗；hinge 是镜框外上角接镜腿的那一块（偏多少, 半长宽高）；taper 让镜片上宽下窄；thin 镜腿到末端窄到几成。返回 (框, 镜片)"""
     def flat(q): v = q[:, 1] - y; x = (q[:, 0] - eye) / (1 + taper * np.clip(v / h, -1.2, 1.2)); a, b, n = np.abs(x) / w, np.abs(v) / h, round_; e = (a ** n + b ** n) ** (1 / n) + 1e-6; return (e - 1) / np.maximum(np.hypot((a / e) ** (n - 1) / w, (b / e) ** (n - 1) / h), 1e-3), x, v
     bend = lambda x: z - bow * np.clip(x - .020, 0, 1) ** 2                                           # 镜框顺着脸往后弯，bow 越大弯得越多
     def strip(q, a, b):
         """镜腿：竖着的扁条"""
-        a, b = np.asarray(a, float), np.asarray(b, float); e = b - a; t = np.clip((q - a) @ e / (e @ e), 0, 1); v = q - a - t[:, None] * e; k = temple[0] / temple[1]; return (np.sqrt((v[:, 1] / k) ** 2 + v[:, 0] ** 2 + v[:, 2] ** 2) - temple[1]) * (1 + .5 * np.clip(np.abs(v[:, 1]) / temple[0], 0, 1))
+        a, b = np.asarray(a, float), np.asarray(b, float); e = b - a; t = np.clip((q - a) @ e / (e @ e), 0, 1); v = q - a - t[:, None] * e; k = temple[0] / temple[1] * (1 + (thin - 1) * np.clip(q[:, 2] / end[2], 0, 1)); return (np.sqrt((v[:, 1] / k) ** 2 + v[:, 0] ** 2 + v[:, 2] ** 2) - temple[1]) * (1 + .5 * np.clip(np.abs(v[:, 1]) / (k * temple[1]), 0, 1))
     def frame(p):
         q = mir(p); e, x, v = flat(q); R = r + brow * rise(v, 0, h); c = R * .45; a, b = np.abs(e) - R + c, np.abs(q[:, 2] - bend(q[:, 0])) - r * .85 + c; d = np.hypot(np.maximum(a, 0), np.maximum(b, 0)) + np.minimum(np.maximum(a, b), 0) - c
         d = add(d, rod(q, (0, y + h * bridge[0] + .0015, bend(0) + .0006), (eye - w * .98, y + h * bridge[0], bend(eye - w)), bridge[1]), .0030); s = V3(eye + w + r * .3, y + h * .46, bend(eye + w)); m = (s + np.asarray(ear)) / 2 if mid is None else mid

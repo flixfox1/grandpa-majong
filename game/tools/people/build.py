@@ -83,7 +83,7 @@ def heads(g, who, solid, world, M):
 
 
 def make(id, out=OUT, stand=False):
-    t0 = time.time(); from cast import CAST; from face import Face; import fabric; who = CAST[id](stand); fig, pieces, mats = who['fig'], who['pieces'], who['mats']; sways = who.get('sway', []); more = [b for s in sways for b in s.bones]; extras = dict(who['extras']); order = ORDER + [n for n, _, _ in more]
+    t0 = time.time(); from cast import CAST; from face import Face; import fabric; who = CAST[id](stand); fig, pieces, mats = who['fig'], who['pieces'], who['mats']; sways = who.get('sway', []); loose = {n for s in sways for n in s.on}; more = [b for s in sways for b in s.bones]; extras = dict(who['extras']); order = ORDER + [n for n, _, _ in more]
     extras['springs'] = [dict(bones=n, end=e, stiff=a, drag=b, grav=c, r=r) for s in sways for n, e, a, b, c, r in s.chains]; g = Glb(fig.joints, extras, more); f0 = Face(fig, who['look']); tex = {**who.get('tex', {}), 'face': f0.paint(who['tone']), 'iris': f0.iris()}
     if any(q.mat == 'hair' for q in pieces): k = mats['hair']['tex']; tex.update(zip((k, k + '_n'), getattr(fabric, k)()))
     tx = {k: g.texture(v, k not in ('face', 'iris')) for k, v in tex.items()}; M = {k: g.material(k, **{**m, **{t: tx[m[t]] for t in ('tex', 'nrm') if t in m}}) for k, m in mats.items() if k in ('face', 'eye', 'lash') or any(q.mat == k for q in pieces)}; geo = {q.name: q.geo() if q.geo else mesh(q.fn, *q.box, q.h, q.tris) for q in pieces if q.name != 'head'}
@@ -93,8 +93,8 @@ def make(id, out=OUT, stand=False):
         nrm = rgb = uv = None; v, f = geo[q.name][:2]
         if q.geo: nrm, rgb, uv = geo[q.name][2:]
         if q.name == 'ears': k = (fig.head(v, False) - fig.head(v)) > .00004; f = f[k[f].any(1)]; u, i = np.unique(f, return_inverse=True); v, f = v[u], i.reshape(-1, 3)
-        if q.trim and not q.twin:
-            u, f = visible(v, f, [hides(q, o, fig) for o in solid if o is not q and not (q.name == 'ears' and o.name == 'head')], deep=.0060 if q.name == 'ears' else .0021); v = v[u]
+        if q.trim and not q.twin:                                           # 会飘的头发只按头来删，搭在衣服上的那一面要留着，飘起来才不会露出破口
+            u, f = visible(v, f, [hides(q, o, fig) for o in solid if o is not q and not (q.name == 'ears' and o.name == 'head') and not (q.name in loose and o.bone != 'head')], deep=.0060 if q.name == 'ears' else .0021); v = v[u]
             if q.geo: nrm, rgb, uv = nrm[u], rgb[u], uv[u]
         if not len(f): continue
         own = joint(who) if q.name == 'skin' else q.fn; n = unit(grad(own, v, .0006)) if nrm is None else nrm; dim = shade(world if not q.twin else q.fn, own, v, n); dim = dim if q.twin or q.bone else .4 * dim + .6 * shade(apart[q.limb], own, v, n); ao = settle(dim, v, f, [o for o in solid if o is not q and not q.twin and not (q.name == 'ears' and o.name == 'head')]) if q.ao else np.ones(len(v))

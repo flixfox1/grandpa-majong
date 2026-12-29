@@ -141,21 +141,19 @@ def bumps(z, s, q=88):
     dx, dy = (np.roll(z, -1, 1) - np.roll(z, 1, 1)) * s, (np.roll(z, -1, 0) - np.roll(z, 1, 0)) * s; n = np.dstack([-dx, dy, np.ones_like(z)]); n /= np.linalg.norm(n, axis=2, keepdims=True); return webp(Image.fromarray(((n * .5 + .5) * 255).round().astype(np.uint8)), q)
 
 
-def knit(w=192, h=192):
-    """珍珍：麻花毛衣的一格（宽 52、高 50，设计稿像素）。中间一条宽辫子，一瓣压一瓣的人字，旁边一条细麻花，中间隔着罗纹。返回 (颜色, 法线)"""
-    y, x = np.mgrid[0:h, 0:w]; x = x / w * 52; y = y / h * 50; z = np.zeros((h, w)); round_ = lambda t: np.sqrt(np.clip(1 - t * t, 0, 1))
-    def plait(cx, wide, step, slant, amp):
-        o = np.zeros((h, w))
-        for s in (-1, 1):
-            u = (x - cx) * s; v = (y + u * slant + (0 if s > 0 else 0)) % step / step; a = np.clip(u / wide, 0, 1); o = np.maximum(o, np.where((u > -.6) & (u < wide), round_(2 * v - 1) ** .8 * (np.sin(np.pi * np.clip(a * .86 + .14, 0, 1)) ** .55), 0) * amp)
-        return o
-    z = np.maximum(plait(15, 11.5, 25, 1.35, 1.0), plait(41, 5.6, 16.6667, 1.5, .85)); rib = lambda a, b, n: np.where((x >= a) & (x <= b), np.abs(np.sin((x - a) / (b - a) * np.pi * n)) ** .8 * .62, 0); z = np.maximum.reduce([z, rib(28, 34, 1), rib(48.5, 52, 1), rib(0, 2.2, 1)]); f = Image.fromarray((z * 255).astype(np.uint8)); f = np.asarray(Image.fromarray(np.tile(np.asarray(f), (3, 3))).filter(ImageFilter.GaussianBlur(1.3)), float)[h:2 * h, w:2 * w] / 255; f = f + .035 * np.sin(x / 52 * TAU * 26) * np.sin(y / 50 * TAU * 25)
-    c = 1 - (1 - np.array([.86, .76, .76])) * np.clip(1 - f / .62, 0, 1)[..., None] ** 1.4; return webp(Image.fromarray((c * 255).clip(0, 255).round().astype(np.uint8)), 82), bumps(f, 3.0, 84)
+def knit(w=360, h=176):
+    """珍珍：麻花毛衣的一格（宽 104、高 50，设计稿像素）。正中一条宽辫子，旁边两条窄的，都是一瓣压一瓣的人字，中间隔着平平的宽罗纹；沟细、面平，像捏出来的。返回 (颜色, 法线)"""
+    y, x = np.mgrid[0:h, 0:w]; x = x / w * 104; y = y / h * 50; dome = lambda t, k: np.clip(1 - np.abs(t) ** k, 0, 1)
+    def plait(cx, wide, step, slant, at=0.):
+        u = (x - cx + 52) % 104 - 52; a = np.abs(u) / wide; v = (y + at + np.abs(u) * slant - 5 * a * a) % step / step; return np.where(a < 1, dome(2 * v - 1, 4) ** .55 * dome(2 * a - 1, 5) ** .5, 0)
+    def rib(cx, wide): u = (x - cx + 52) % 104 - 52; return np.where(np.abs(u) < wide, dome(u / wide, 4) ** .6 * .80, 0)
+    z = np.maximum.reduce([plait(0, 14.5, 25, 1.50), plait(37.5, 9.8, 25, 1.75, 9), plait(66.5, 9.8, 25, 1.75, 9), rib(18.6, 3.6), rib(25.2, 2.4), rib(52, 4.2), rib(78.8, 2.4), rib(85.4, 3.6)]); f = Image.fromarray((z * 255).astype(np.uint8)); f = np.asarray(Image.fromarray(np.tile(np.asarray(f), (3, 3))).filter(ImageFilter.GaussianBlur(1.5)), float)[h:2 * h, w:2 * w] / 255
+    c = 1 - (1 - np.array([.79, .62, .61])) * np.clip(1 - f / .66, 0, 1)[..., None] ** 1.2; return webp(Image.fromarray((c * 255).clip(0, 255).round().astype(np.uint8)), 80), bumps(f, 5.0, 82)
 
 
 def rib(w=32, h=8):
-    """罗纹收口：一格两道。返回 (颜色, 法线)"""
-    x = np.arange(w)[None] / w; z = np.repeat(np.abs(np.sin(x * TAU)) ** .8, h, 0); c = 1 - (1 - np.array([.80, .68, .68])) * np.clip(1 - z / .6, 0, 1)[..., None]; return webp(Image.fromarray((c * 255).round().astype(np.uint8)), 90), bumps(z, 1.1, 90)
+    """罗纹收口：一格两道，道子宽而平，沟细。返回 (颜色, 法线)"""
+    x = np.arange(w)[None] / w; z = np.repeat(np.abs(np.sin(x * TAU)) ** .45, h, 0); c = 1 - (1 - np.array([.84, .70, .69])) * np.clip(1 - z / .62, 0, 1)[..., None]; return webp(Image.fromarray((c * 255).round().astype(np.uint8)), 90), bumps(z, 1.3, 90)
 
 
 def floral(n=512, base='#cf3f3c', seed=2):

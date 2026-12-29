@@ -14,8 +14,8 @@ world = lambda q: HC + K * np.asarray(q, float)
 class Figure:
     """脸：w 脸最宽处的半宽，at 最宽在第几行，chin 下巴在第几行，sq 腮帮子方不方，chw 下巴多宽；侧面的前沿：fore 额头、jaw 脸中段、tip 鼻尖、lipz 上唇、chz 下巴；
     nose 鼻子大小，nos mou 鼻头和嘴在第几行，bag 眼袋，jowl 腮边的肉，ear 耳朵大小，ey 耳朵中心在第几行。
-    身体：rows 是衣服最外层的轮廓 [(第几行, 半宽, 前沿, 后沿)…]，armw legw 手臂、裤腿的粗细，crotch 裤裆在第几行，dome 光头：头顶鼓得圆一些（几成），flap 耳朵往外张开几度，eout 耳朵离脸侧多远，stand 站着（只用来和设计稿对照）"""
-    def __init__(s, w=.107, at=233, chin=303, sq=2.0, chw=.050, fore=.136, jaw=.136, tip=.157, lipz=.150, chz=.137, nose=1.0, nos=212, mou=250, bag=0.0, jowl=0.0, ear=1.0, ey=224, rows=None, stand=False, armw=1.0, legw=1.0, crotch=532, dome=0.0, flap=39, eout=.0125, nape=0.0):
+    身体：rows 是衣服最外层的轮廓 [(第几行, 半宽, 前沿, 后沿)…]，armw legw 手臂、裤腿的粗细，crotch 裤裆在第几行，dome 光头：头顶鼓得圆一些（几成），flap 耳朵往外张开几度，eout 耳朵离脸侧多远，etilt 耳朵下半截往里贴几度，dish 耳窝做浅多少（耳朵贴着脸时别挖穿），eslim ethin 耳朵窄到、薄到几成，stand 站着（只用来和设计稿对照）"""
+    def __init__(s, w=.107, at=233, chin=303, sq=2.0, chw=.050, fore=.136, jaw=.136, tip=.157, lipz=.150, chz=.137, nose=1.0, nos=212, mou=250, bag=0.0, jowl=0.0, ear=1.0, ey=224, rows=None, stand=False, armw=1.0, legw=1.0, crotch=532, dome=0.0, flap=39, eout=.0125, nape=0.0, etilt=0, dish=0.0, eslim=1.0, ethin=1.0):
         s.__dict__.update({k: v for k, v in locals().items() if k != 's'}); rows = rows or [(318, .060, .070, -.040), (340, .076, .092, -.040), (380, .080, .114, -.042), (420, .086, .121, -.050), (460, .096, .122, -.058), (500, .106, .120, -.064), (540, .104, .112, -.066)]; a, b = rows[0], rows[1]; s.rows = [(308, a[1] * .82, a[2] * .74, a[3] * .92), *rows]                                # 领口那一圈往脖子收
         S = V3(-.077, Y(350), .012); up, low = .073, .069
         if stand: E = S + up * unit([-.62, -.78, .02]); W = E + low * unit([-.54, -.84, .06]); s.side = V3(0, 0, 1), V3(0, 0, 1)
@@ -43,13 +43,13 @@ class Figure:
 
     def ears(s, q):
         """耳朵：从脸侧往后往外张开，外圈一道圆边，中间一个浅碗，下面厚厚的耳垂"""
-        z = s.ear; a = np.radians(s.flap); D = V3(np.sin(a), 0, -np.cos(a)); N = V3(np.cos(a), 0, np.sin(a)); U = V3(0, 1, 0); R = np.column_stack([D, U, N]) @ rot((0, 0, 1), 8); c = V3(s.w + s.eout, Y(s.ey), .000); e = (q - c) @ R / z
-        d = egg(e, (0, .003, 0), (.0345, .0365, .0130)); d = add(d, egg(e, (-.006, -.0215, .001), (.0240, .0185, .0115)), .012); d = cut(d, egg(e, (-.0040, .0070, .0150), (.0225, .0245, .0130)), .006); d = cut(d, egg(e, (-.0105, .0020, .0130), (.0135, .0155, .0110)), .008)
-        return add(d, egg(e, (-.0265, -.0050, .0040), (.0070, .0105, .0080)), .006) * z
+        z = s.ear; a = np.radians(s.flap); D = V3(np.sin(a), 0, -np.cos(a)); N = V3(np.cos(a), 0, np.sin(a)); U = V3(0, 1, 0); R = rot((0, 0, 1), -s.etilt) @ np.column_stack([D, U, N]) @ rot((0, 0, 1), 8); c = V3(s.w + s.eout, Y(s.ey), .000); e = (q - c) @ R / z / V3(s.eslim, 1, s.ethin)
+        d = egg(e, (0, .003, 0), (.0345, .0365, .0130)); d = add(d, egg(e, (-.006, -.0215, .001), (.0240, .0185, .0115)), .012); d = cut(d, egg(e, (-.0040, .0070, .0150 + s.dish), (.0225, .0245, .0130)), .006); d = cut(d, egg(e, (-.0105, .0020, .0130 + s.dish), (.0135, .0155, .0110)), .008)
+        return add(d, egg(e, (-.0265, -.0050, .0040), (.0070, .0105, .0080)), .006) * z * min(s.eslim, s.ethin)
 
     def bowl(s, p):
         """耳朵里面那个浅碗，0–1：颜色画深一点才有层次"""
-        q = mir(p); z = s.ear; a = np.radians(s.flap); R = np.column_stack([V3(np.sin(a), 0, -np.cos(a)), V3(0, 1, 0), V3(np.cos(a), 0, np.sin(a))]) @ rot((0, 0, 1), 8); e = (q - V3(s.w + s.eout, Y(s.ey), .000)) @ R / z; return rise(-np.minimum(egg(e, (-.0040, .0070, .0110), (.0225, .0245, .0130)), egg(e, (-.0105, .0020, .0100), (.0135, .0155, .0110))), -.0015, .0035) * rise(e[:, 2], -.002, .002)
+        q = mir(p); z = s.ear; a = np.radians(s.flap); R = rot((0, 0, 1), -s.etilt) @ np.column_stack([V3(np.sin(a), 0, -np.cos(a)), V3(0, 1, 0), V3(np.cos(a), 0, np.sin(a))]) @ rot((0, 0, 1), 8); e = (q - V3(s.w + s.eout, Y(s.ey), .000)) @ R / z / V3(s.eslim, 1, s.ethin); return rise(-np.minimum(egg(e, (-.0040, .0070, .0110 + s.dish), (.0225, .0245, .0130)), egg(e, (-.0105, .0020, .0100 + s.dish), (.0135, .0155, .0110))), -.0015, .0035) * rise(e[:, 2], -.002, .002)
 
     # —— 躯干与手臂 ——
     def torso(s, p, t=0.0, rows=None):
