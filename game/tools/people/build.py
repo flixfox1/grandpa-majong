@@ -5,10 +5,12 @@ import os, sys, time
 if len(sys.argv) != 2: os.environ.setdefault('NUMBA_NUM_THREADS', '1')            # 多人并行时每个进程只用一个核
 import numpy as np
 from multiprocessing import Pool
+from scipy.spatial import cKDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, '../../public/models/people'); sys.path.insert(0, HERE)
-from sdf import add, field, grad, mesh, shade, unit
+from sdf import add, field, grad, mesh, rise, shade, unit
 from glb import Glb, ORDER, lin
+from figure import mir
 
 
 class Piece:
@@ -45,26 +47,27 @@ def hides(q, o, F):
     r = Piece(o.name, lambda p: np.where(open_(p), .05, o.fn(p)), o.box, 0, 0, None, None); return r
 
 
-def visible(v, f, solid, upto=None):
+def visible(v, f, solid, upto=None, deep=.0021):
     """去掉藏在别的块里面的三角形，返回留下的点和重新编号的三角形；upto 以后的点不算（口腔、牙齿本来就在里面）"""
     inside = np.zeros(len(v), bool); n = len(v) if upto is None else upto
-    for o in solid: inside[:n] |= near(o, v[:n]) < -.0021
+    for o in solid: inside[:n] |= near(o, v[:n]) < -deep
     k = np.flatnonzero(inside[f].all(1)); c = v[f[k]].mean(1); mid = np.zeros(len(k), bool)                    # 三个角都埋住了，中间也埋住才算看不见（细长的面两头埋住、中间露着）
-    for o in solid: mid |= near(o, c) < -.0010
+    for o in solid: mid |= near(o, c) < -deep * .5
     f = np.delete(f, k[mid], 0); used, inv = np.unique(f, return_inverse=True); return used, inv.reshape(-1, 3)
 
 
-def joint(who):
-    """头和脖子融合成一体的形状。两块网格各自成形，但接缝附近的法线、明暗都按它来算，交界处就不显"""
-    F = who['fig']; neck = next(q for q in who['pieces'] if q.name == 'skin').fn
-    def f(p): d = F.head(p, False); k = np.flatnonzero(p[:, 1] < -.075); d[k] = add(d[k], neck(p[k]), .016); return d
+def joint(who, ears=True):
+    """头、耳朵和脖子融合成一体的形状。几块网格各自成形，但接缝附近的法线、明暗都按它来算，交界处就不显"""
+    F = who['fig']; neck = next(q for q in who['pieces'] if q.name == 'skin').fn; ears = ears and any(q.name == 'ears' for q in who['pieces'])
+    def f(p): d = F.head(p, ears); k = np.flatnonzero(p[:, 1] < -.075); d[k] = add(d[k], neck(p[k]), .016); return d
     return f
 
 
 def heads(g, who, solid, world, M):
     """脸、眼球、睫毛"""
-    from face import Face, MORPHS; F, tone = who['fig'], who['tone']; face = Face(F, who['look']); part = face.assemble(tone); place, T, uv, n0 = part['head']; mo = face.mo; poses = {'blink': dict(blink=1.), 'smile': dict(smile=1.), 'open': dict(open_=max(1.25, mo * 1.1)), 'shut': dict(open_=0.), 'lift': dict(lift=1.)}; P0 = place(); N0 = smooth(P0, T); sk = np.array([face.tag[i][0] == 'skin' for i in face.src]); ex = np.flatnonzero(sk); joined = joint(who); N0[ex] = unit(grad(joined, P0[ex], .0006))
-    others = [o for o in solid if o.name != 'head']; ao = np.ones(len(P0)); ao[:n0] = settle(shade(world, joined, P0[:n0], N0[:n0]), P0[:n0], T[(T < n0).all(1)], others); eye = np.array([t[0] in ('eye', 'lip') for t in face.tag])[face.src]; ao[:n0][eye] = np.maximum(ao[:n0][eye], .82); col = np.vstack([shaded('skin', np.ones((n0, 3)), ao[:n0]), face.extra]); keep, f = visible(P0, T, others, n0)
+    from face import Face, MORPHS; F, tone = who['fig'], who['tone']; face = Face(F, who['look']); part = face.assemble(tone); place, T, uv, n0 = part['head']; mo = face.mo; poses = {'blink': dict(blink=1.), 'smile': dict(smile=1.), 'open': dict(open_=max(1.25, mo * 1.1)), 'shut': dict(open_=0.), 'lift': dict(lift=1.)}; P0 = place(); N0 = smooth(P0, T); sk = np.array([face.tag[i][0] == 'skin' for i in face.src]); ex = np.flatnonzero(sk); joined = joint(who); N0[ex] = unit(np.where((F.head(P0[ex]) < -.0004)[:, None], grad(joint(who, False), P0[ex], .0006), grad(joined, P0[ex], .0006)))
+    others = [o for o in solid if o.name != 'head'] + [Piece('ears', lambda p: F.head(p) + .0008, q.box, 0, 0, None, None) for q in who['pieces'] if q.name == 'ears']; ao = np.ones(len(P0));          # 埋在耳朵底下的点也算看不见，不然暗的会漫到脸颊上
+    ao[:n0] = settle(shade(world, joined, P0[:n0], N0[:n0]), P0[:n0], T[(T < n0).all(1)], others); eye = np.array([t[0] in ('eye', 'lip') for t in face.tag])[face.src]; ao[:n0][eye] = np.maximum(ao[:n0][eye], .82); ao[:n0] = np.maximum(ao[:n0], .82 * (1 - rise(F.ears(mir(P0[:n0])), .004, .018)) * any(q.name == 'ears' for q in who['pieces'])); col = np.vstack([shaded('skin', np.ones((n0, 3)), ao[:n0]), face.extra]); keep, f = visible(P0, T, others, n0); out = F.head(P0[:n0]) > -.0004; who['cheek'] = (cKDTree(P0[:n0][out]), ao[:n0][out])
     def deltas(fn, base, nrm, tri, sel):
         out = []
         for k in MORPHS:
@@ -88,10 +91,11 @@ def make(id, out=OUT, stand=False):
         if q.geo: nrm, rgb, uv = geo[q.name][2:]
         if q.name == 'ears': k = (fig.head(v, False) - fig.head(v)) > .00004; f = f[k[f].any(1)]; u, i = np.unique(f, return_inverse=True); v, f = v[u], i.reshape(-1, 3)
         if q.trim and not q.twin:
-            u, f = visible(v, f, [hides(q, o, fig) for o in solid if o is not q and not (q.name == 'ears' and o.name == 'head')]); v = v[u]
+            u, f = visible(v, f, [hides(q, o, fig) for o in solid if o is not q and not (q.name == 'ears' and o.name == 'head')], deep=.0060 if q.name == 'ears' else .0021); v = v[u]
             if q.geo: nrm, rgb, uv = nrm[u], rgb[u], uv[u]
         if not len(f): continue
         own = joint(who) if q.name == 'skin' else q.fn; n = unit(grad(own, v, .0006)) if nrm is None else nrm; dim = shade(world if not q.twin else q.fn, own, v, n); dim = dim if q.twin or q.bone else .4 * dim + .6 * shade(apart[q.limb], own, v, n); ao = settle(dim, v, f, [o for o in solid if o is not q and not q.twin and not (q.name == 'ears' and o.name == 'head')]) if q.ao else np.ones(len(v))
+        if q.name == 'ears': k = rise(fig.head(v, False) - fig.head(v), .0002, .0022); T, a = who['cheek']; ao = ao * k + a[T.query(v)[1]] * (1 - k)          # 耳朵的边缘接着脸颊的明暗
         if rgb is None: rgb = q.rgb(v, n) if callable(q.rgb) else np.tile(np.asarray(q.rgb, float), (len(v), 1))
         if q.uv: r = q.uv(v, n, f); uv, (v, f, n, rgb, ao) = (r, (v, f, n, rgb, ao)) if not isinstance(r, tuple) else (r[0], (v[r[1]], r[2], n[r[1]], rgb[r[1]], ao[r[1]]))
         col = shaded(q.mat, rgb, ao); total += len(f) * (2 if q.twin else 1); rep.append(f'{q.name} {len(f)}')

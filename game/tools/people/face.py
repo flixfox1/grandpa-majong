@@ -169,7 +169,7 @@ class Face:
             return best, at
         fur = lambda d, w: np.exp(-(d / w) ** 2); ex, ey, ew, mw = s.ex, s.ey, s.ew, s.mw
         # 腮红：一大片淡淡的粉，上面两三道斜斜的笔触
-        bx, by, amt = K['blush'][:3]; warm = lin(hexc(K['blushColor'])); col = mix(col, warm, amt * .62 * np.exp(-((x - bx) / .031) ** 2 - ((y - by + .006) / .0215) ** 2)); col = mix(col, warm, .16 * amt * np.exp(-(x / .020) ** 2 - ((y - (181 - s.F.nos) / 1000) / .013) ** 2))
+        bx, by, amt = K['blush'][:3]; warm = lin(hexc(K['blushColor'])); col = mix(col, warm, amt * .62 * step(.118, .086, x) * np.exp(-((x - bx) / .031) ** 2 - ((y - by + .006) / .0215) ** 2)); col = mix(col, warm, .16 * amt * np.exp(-(x / .020) ** 2 - ((y - (181 - s.F.nos) / 1000) / .013) ** 2))
         for i, o in enumerate((-.0105, 0., .0095)): h = (.0036, .0040, .0034)[i]; d, k = arc((bx + o - h * .45, by + h), (bx + o + h * .45, by - h)); r = .0025 * (1 - .35 * np.abs(k - .5) * 2); col = mix(col, lin(hexc(K['stroke'])), .78 * step(.0010, -.0010, d - r))
         # 皱纹和笑纹：每条是 (点…, 粗细, 深浅)
         f = np.zeros(x.shape)
