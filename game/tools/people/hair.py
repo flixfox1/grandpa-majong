@@ -110,7 +110,7 @@ class Hair:
         V, F, N, C, U, o = [], [], [], [], [], 0; m = s.around + 1; a = np.linspace(-1, 1, m) * np.pi / 2; sa, ca = np.sin(a), np.cos(a)
         for i, (P, w, h, G) in enumerate(s.S):
             n = len(P); T = unit(np.gradient(P, axis=0)); B = unit(np.cross(G, T)); M = np.cross(T, B); w, h = np.asarray(w), np.asarray(h); d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
-            top = P[:, None] + B[:, None] * (w[:, None] * sa)[..., None] + M[:, None] * (h[:, None] * ca ** .8)[..., None]; low = P - M * (h * .5)[:, None]; R = np.concatenate([top, low[:, None]], 1); slope = np.gradient(h, d)[:, None, None] * ca[None, :, None]
+            top = P[:, None] + B[:, None] * (w[:, None] * sa)[..., None] + M[:, None] * (h[:, None] * ca ** .8)[..., None]; low = P - M * (h * 1.1)[:, None]; R = np.concatenate([top, low[:, None]], 1); slope = np.gradient(h, d)[:, None, None] * ca[None, :, None]
             nt = unit(B[:, None] * (sa[None] / np.maximum(w, 1e-4)[:, None])[..., None] + M[:, None] * (ca[None] / np.maximum(h, 1e-4)[:, None])[..., None]); nt = unit(nt - T[:, None] * slope); nn = np.concatenate([nt, -M[:, None]], 1)
             j = np.arange(m + 1); j2 = (j + 1) % (m + 1); q = np.arange(n - 1)[:, None] * (m + 1); A, B2, C2, D = q + j, q + j2, q + (m + 1) + j2, q + (m + 1) + j; f = np.concatenate([np.stack([A, B2, C2], -1), np.stack([A, C2, D], -1)]).reshape(-1, 3); v = R.reshape(-1, 3); fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
             if (fn * nn.reshape(-1, 3)[f].mean(1)).sum() < 0: f = f[:, ::-1]
@@ -162,6 +162,11 @@ def gap(H, left, right):
     """脸露出来的那个口子：left / right 是左右两边的边缘 [设计稿上的位置…]，从上到下。返回距离，口子里面为负"""
     L, R = ((lambda a: (row(a), np.degrees(az(a))))(spots(H, s)) for s in (left, right))
     return lambda p: np.maximum(np.degrees(az(p)) - np.interp(row(p), *L), np.interp(row(p), *R) - np.degrees(az(p))) * np.pi / 180 * np.hypot(p[:, 0], p[:, 2])
+
+
+def swell(H, W, h=.0045, r=.030):
+    """底层在发旋 W 那里垫高一点，从侧面看过去发旋底下才不会漏光"""
+    return lambda p: H(p) - h * np.exp(-((p - W) ** 2).sum(1) / (r * r))
 
 
 def shell(H, hole, t=-.0045, k=.018):

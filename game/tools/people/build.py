@@ -32,7 +32,7 @@ def settle(a, v, f, others):
 
 def shaded(kind, rgb, ao):
     """把遮蔽直接乘进顶点颜色：皮肤的暗处偏红，头发缝里更深（白发浅一些），布料均匀变暗。这样用标准材质就够了"""
-    a = np.clip(ao, 0, 1)[:, None]; return lin(rgb) * (np.maximum(a, .36) ** np.array([.42, .76, .90]) if kind == 'skin' else (lambda l: l + (1 - l) * a ** (2 - l * 1.8))(.22 + 1.25 * np.clip(rgb.mean(1, keepdims=True) - .3, 0, .6)) if kind == 'hair' else .30 + .70 * a)
+    a = np.clip(ao, 0, 1)[:, None]; return lin(rgb) * (np.maximum(a, .50) ** np.array([.30, .56, .68]) if kind == 'skin' else (lambda l: l + (1 - l) * a ** (2 - l * 1.8))(.22 + 1.25 * np.clip(rgb.mean(1, keepdims=True) - .3, 0, .6)) if kind == 'hair' else .30 + .70 * a)
 
 
 def smooth(P, T): n = np.zeros_like(P); f = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); [np.add.at(n, T[:, k], f) for k in range(3)]; return unit(n)
