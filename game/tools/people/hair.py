@@ -29,8 +29,8 @@ def comb(H, p, go, L, n=10, lift=(0, 0), ease=1.0, turn=.75, wob=0.0, seed=0):
 
 
 def spots(H, C):
-    """设计稿上的位置落在壳上哪里，一次算一批：('f', 离中线, 行) 正面看、('b', 离中线, 行) 背面看、('l'/'r', 前后, 行) 从左/右侧看、('t', 离中线, 前后) 从头顶看、('u', 离中线, 前后) 从底下看"""
-    A = {'f': lambda a, b: (V3(a, Y(b), .30), V3(0, 0, -1)), 'b': lambda a, b: (V3(a, Y(b), -.30), V3(0, 0, 1)), 'l': lambda a, b: (V3(.30, Y(b), a), V3(-1, 0, 0)), 'r': lambda a, b: (V3(-.30, Y(b), a), V3(1, 0, 0)), 't': lambda a, b: (V3(a, .32, b), V3(0, -1, 0)), 'u': lambda a, b: (V3(a, -.32, b), V3(0, 1, 0))}
+    """设计稿上的位置落在壳上哪里，一次算一批：('f', 离中线, 行) 正面看、('b', 离中线, 行) 背面看、('l'/'r', 前后, 行) 从左/右侧看、('a', 绕头的弧度, 行) 朝着中轴看、('t', 离中线, 前后) 从头顶看、('u', 离中线, 前后) 从底下看"""
+    A = {'f': lambda a, b: (V3(a, Y(b), .30), V3(0, 0, -1)), 'b': lambda a, b: (V3(a, Y(b), -.30), V3(0, 0, 1)), 'l': lambda a, b: (V3(.30, Y(b), a), V3(-1, 0, 0)), 'r': lambda a, b: (V3(-.30, Y(b), a), V3(1, 0, 0)), 't': lambda a, b: (V3(a, .32, b), V3(0, -1, 0)), 'u': lambda a, b: (V3(a, -.32, b), V3(0, 1, 0)), 'a': lambda a, b: (V3(np.sin(a), Y(b) / .30, np.cos(a)) * .30, V3(-np.sin(a), 0, -np.cos(a)))}
     p, d = (np.array(x) for x in zip(*[A[k](a, b) for k, a, b in C])); q, m = p.copy(), np.full(len(p), 9.)
     for _ in range(60): e = H(p); k = e < m; q[k] = p[k]; m = np.minimum(m, e); p = p + d * np.clip(e, -.01, .03)[:, None] * .8
     return np.where((np.abs(H(p)) < .004)[:, None], p, onto(H, q, 0, 12))                    # 从那个方向看不到壳，就取最近的一点
@@ -89,7 +89,7 @@ def trim(P, G, low, jit=.004, seed=0, least=3):
     return P[ok], G[ok], ok
 
 
-SHAPE = {'wave': ([0, .10, .32, .56, .76, .90, 1], [.50, .82, 1, .97, .78, .46, .05]), 'leaf': ([0, .10, .38, .68, .88, 1], [.72, .92, 1, .80, .44, .02]), 'long': ([0, .10, .40, .80, .94, 1], [.45, .75, 1, .86, .48, .05]), 'soft': ([0, .10, .35, .80, .95, 1], [.55, .80, 1, .98, .80, .42]), 'root': ([0, .3, .7, .9, 1], [1, 1, .72, .38, .04]), 'feather': ([0, .10, .32, .56, .76, .90, 1], [.50, .80, 1, .88, .58, .25, .01]), 'curl': ([0, .15, .42, .70, .88, 1], [.60, .92, 1, .80, .42, .06])}
+SHAPE = {'full': ([0, .10, .45, .74, .90, 1], [.86, 1, 1, .88, .56, .05]), 'wave': ([0, .10, .32, .56, .76, .90, 1], [.50, .82, 1, .97, .78, .46, .05]), 'leaf': ([0, .10, .38, .68, .88, 1], [.72, .92, 1, .80, .44, .02]), 'long': ([0, .10, .40, .80, .94, 1], [.45, .75, 1, .86, .48, .05]), 'soft': ([0, .10, .35, .80, .95, 1], [.55, .80, 1, .98, .80, .42]), 'root': ([0, .3, .7, .9, 1], [1, 1, .72, .38, .04]), 'feather': ([0, .10, .32, .56, .76, .90, 1], [.50, .80, 1, .88, .58, .25, .01]), 'curl': ([0, .15, .42, .70, .88, 1], [.60, .92, 1, .80, .42, .06])}
 
 
 def locks(P, G, w, h, kind='leaf'):
@@ -98,9 +98,9 @@ def locks(P, G, w, h, kind='leaf'):
 
 
 class Hair:
-    """一头头发：S 是发束，cap 是贴着头皮的底层（免得缝里露出头皮）"""
-    def __init__(s, S, cap=None, base='#2b2522', tip=None, var=.06, seed=1, streak=None, around=4, shine=.30):
-        s.S, s.cap, s.around, s.shine = S, cap, around, shine; s.L = Locks(S, .0012); r = np.random.default_rng(seed); c = dye(base); t = c if tip is None else dye(tip); k = 1 + r.normal(0, var, len(S)); s.base, s.tips = c[None] * k[:, None], t[None] * k[:, None]; s.off = r.random((len(S), 2))
+    """一头头发：S 是发束，cap 是贴着头皮的底层（免得缝里露出头皮），root 是发根画深几成，fade 是排在最后（最底下）的那束比最上面的暗几成"""
+    def __init__(s, S, cap=None, base='#2b2522', tip=None, var=.06, seed=1, streak=None, around=4, shine=.30, root=.70, fade=0):
+        s.S, s.cap, s.around, s.shine, s.root = S, cap, around, shine, root; s.L = Locks(S, .0012); r = np.random.default_rng(seed); c = dye(base); t = c if tip is None else dye(tip); k = 1 + r.normal(0, var, len(S)); k = k * (1 - fade * (np.arange(len(S)) / max(1, len(S))) ** 2); s.base, s.tips = c[None] * k[:, None], t[None] * k[:, None]; s.off = r.random((len(S), 2))
         if streak: hit = r.random(len(S)) < streak[1]; s.base[hit] = s.base[hit] * .6 + dye(streak[0]) * .4
 
     def __call__(s, p): d = s.L(p); return np.minimum(d, s.cap(p)) if s.cap else d
@@ -114,7 +114,7 @@ class Hair:
             nt = unit(B[:, None] * (sa[None] / np.maximum(w, 1e-4)[:, None])[..., None] + M[:, None] * (ca[None] / np.maximum(h, 1e-4)[:, None])[..., None]); nt = unit(nt - T[:, None] * slope); nn = np.concatenate([nt, -M[:, None]], 1)
             j = np.arange(m + 1); j2 = (j + 1) % (m + 1); q = np.arange(n - 1)[:, None] * (m + 1); A, B2, C2, D = q + j, q + j2, q + (m + 1) + j2, q + (m + 1) + j; f = np.concatenate([np.stack([A, B2, C2], -1), np.stack([A, C2, D], -1)]).reshape(-1, 3); v = R.reshape(-1, 3); fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
             if (fn * nn.reshape(-1, 3)[f].mean(1)).sum() < 0: f = f[:, ::-1]
-            W = w.max(); u = np.concatenate([sa, [0]]) * W / TILE[0]; uv = np.stack([np.tile(s.off[i, 0] + u, (n, 1)), np.tile((d / TILE[1] + s.off[i, 1])[:, None], (1, m + 1))], -1); t = (d / d[-1])[:, None]; col = (s.base[i] * (1 - t * t) + s.tips[i] * t * t) * (.70 + .38 * np.minimum(1, t * 1.7)); gl = np.r_[1 + s.shine * (1 - 1.9 * np.abs(sa) ** 1.6), 1 - s.shine]
+            W = w.max(); u = np.concatenate([sa, [0]]) * W / TILE[0]; uv = np.stack([np.tile(s.off[i, 0] + u, (n, 1)), np.tile((d / TILE[1] + s.off[i, 1])[:, None], (1, m + 1))], -1); t = (d / d[-1])[:, None]; col = (s.base[i] * (1 - t * t) + s.tips[i] * t * t) * (s.root + (1.08 - s.root) * np.minimum(1, t * 1.7)); gl = np.r_[1 + s.shine * (1 - 1.9 * np.abs(sa) ** 1.6), 1 - s.shine]
             V.append(v); F.append(f + o); N.append(nn.reshape(-1, 3)); C.append((col[:, None] * gl[None, :, None]).reshape(-1, 3)); U.append(uv.reshape(-1, 2)); o += len(v)
         V, F, N, C, U = np.vstack(V), np.vstack(F), np.vstack(N), np.vstack(C), np.vstack(U); hid = s.L(V) < -.0011
         if s.cap: hid |= s.cap(V) < -.0012
@@ -208,11 +208,11 @@ def dress(id, H, h=.45, lift=(-.010, .004, .003), kind='curl', seg=16, views='fl
     """照 hairdo.py 里从设计稿描下来的中心线摆一头头发；从左侧看的那些左右各放一份。写在前面的是上面一层，up 是最上层比最下层多垫高多少"""
     r = np.random.default_rng(seed); J = []
     for v in views:
-        L = read(id, v)
+        L = read(id, v); L = [([(np.radians(a * 1000), b) for a, b in q], w) for q, w in L] if v in 'aA' else L
         for i, (q, w) in enumerate(L):
-            t = up * (1 - i / max(1, len(L) - 1)) + r.uniform(-.0006, .0006); J += [(k, q, w * wide, t) for k in ('lr' if v == 'l' else v)]
+            t = up * (1 - i / max(1, len(L) - 1)) + r.uniform(-.0006, .0006); J += [(k, q, w * wide, t) for k in ('lr' if v == 'l' else v.lower())]
     C, S, n = spots(H, [(k, a, b) for k, q, _, _ in J for a, b in q]), [], 0
-    for k, q, w, t in J: m = len(q); P, G = spline(H, C[None, n:n + m], seg, np.interp(np.linspace(0, 1, m), np.linspace(0, 1, len(lift)), lift)[None] + t); n += m; S += locks(P, G, w, w * h, kind)
+    for k, q, w, t in J: m = len(q); P, G = spline(H, C[None, n:n + m], seg, np.interp(np.linspace(0, 1, m), np.linspace(0, 1, len(lift)), lift)[None] + t * np.minimum(1, np.linspace(0, 5, m))); n += m; S += locks(P, G, w, w * h, kind)
     return S
 
 
