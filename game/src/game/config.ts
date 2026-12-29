@@ -1,13 +1,6 @@
 import type { Rules } from '../engine/core.js';
 
 export type VoiceId = 'narr' | 'fuk' | 'choi' | 'ming';
-export interface Opponent { id: VoiceId; name: string; note: string }
-/** 座位 1 在右、2 在对面、3 在左；座位 0 是玩家 */
-export const OPPONENTS: Record<1 | 2 | 3, Opponent> = {
-  1: { id: 'ming', name: '阿明', note: '来帮忙的大学生' },
-  2: { id: 'fuk', name: '福伯', note: '茶楼老街坊' },
-  3: { id: 'choi', name: '彩姐', note: '开花档的' },
-};
 
 export interface TableSpec { name: string; base: number; need: number; note: string }
 /** 底：0 番赢多少钱；每多一番翻一倍 */

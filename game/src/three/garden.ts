@@ -417,18 +417,16 @@ export class Garden {
   }
 
   private buildFurniture(a: Assets): void {
-    // 四张官帽椅；主菜单看得到，牌局里不挡视线
-    const chair = a.models.chinese_armchair; chair.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    const b = new THREE.Box3().setFromObject(chair), k = 1.12 / b.max.y;
-    for (const [x, z, r] of [[0.92, 0, -Math.PI / 2], [-0.92, 0, Math.PI / 2], [0, -0.96, 0]]) { const c = chair.clone(); c.scale.setScalar(k); c.position.set(x, 0, z); c.rotation.y = r; this.root.add(c); }
+    // 椅子、牌友和牌桌都在别的场景里绘制，这里只放看不见的替身，负责在地上留下影子
+    const none = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), ghost = (o: THREE.Object3D): void => o.traverse((x) => { const m = x as THREE.Mesh; if (m.isMesh) { m.material = none; m.castShadow = true; m.receiveShadow = false; } });
+    const chair = a.models.chinese_armchair.clone(), b = new THREE.Box3().setFromObject(chair); ghost(chair); chair.scale.setScalar(1.12 / b.max.y); const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.34, 4, 10)), head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8)), board = new THREE.Mesh(new THREE.BoxGeometry(0.91, 0.08, 0.91)); body.position.y = 0.72; head.position.y = 1.17; board.position.y = 0.72; ghost(body); ghost(head); ghost(board); this.root.add(board);
+    for (const [x, z, r] of [[0.75, 0, -Math.PI / 2 - 0.3], [-0.75, 0, Math.PI / 2 + 0.3], [0, -0.77, 0]]) { const c = new THREE.Group(); c.add(chair.clone(), body.clone(), head.clone()); c.position.set(x, 0, z); c.rotation.y = r; this.root.add(c); }
     const t = a.models.chinese_tea_table.clone(); t.position.set(2.5, 0, -1.25); this.root.add(t);
     const vb = new THREE.Box3().setFromObject(a.models.antique_ceramic_vase_01), v = a.models.antique_ceramic_vase_01.clone(), vk = 0.34 / vb.max.y; v.scale.setScalar(vk); v.position.set(2.5, 0.5, -1.25); this.root.add(v);
     const sc = a.models.chinese_screen_panels.clone(); sc.position.set(-3.6, 0, -0.6); sc.rotation.y = 0.95; sc.scale.setScalar(1.1); this.root.add(sc);
     // 桌椅下的柔和暗影
     const sh = canvasTex(128, 128, (g) => { const r = g.createRadialGradient(64, 64, 8, 64, 64, 64); r.addColorStop(0, 'rgba(0,0,0,.72)'); r.addColorStop(0.55, 'rgba(0,0,0,.42)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); });
     const bs = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 2.7), new THREE.MeshBasicMaterial({ map: sh, transparent: true, depthWrite: false })); bs.rotation.x = -Math.PI / 2; bs.position.y = 0.008; this.root.add(bs);
-    // 牌桌的投影替身：真牌桌在另一个场景里绘制，这里只负责在地上留下影子
-    const ghost = new THREE.Mesh(new THREE.BoxGeometry(0.91, 0.08, 0.91), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); ghost.position.y = 0.72; ghost.castShadow = true; this.root.add(ghost);
   }
 
   apply(m: Mood): void {

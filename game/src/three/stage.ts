@@ -5,6 +5,7 @@ import { Garden, FLOOR_Y, M } from './garden.js';
 import { cloneMood, computeMood, lerpMood, type Mood } from './mood.js';
 import { makeNoiseTexture } from './noise.js';
 import { OWN_WIDTH, OWN_Z } from './layout.js';
+import { People, view as viewOf, type CamPose } from './people.js';
 import { Table, TABLE_HALF } from './table.js';
 import { TileSet } from './tiles.js';
 import type { WeatherNow } from '../weather/types.js';
@@ -15,8 +16,6 @@ export type Shot = 'menu' | 'play';
 /** 对局视角：big 牌大；view 风景多 */
 export type PlayView = 'big' | 'view';
 
-interface CamPose { p: THREE.Vector3; look: THREE.Vector3; fov: number; sx: number; sy: number }
-
 const mix = THREE.MathUtils.lerp;
 
 export class Stage {
@@ -24,6 +23,7 @@ export class Stage {
   readonly table: Table;
   readonly tiles: TileSet;
   readonly garden: Garden;
+  readonly people: People;
   readonly tableScene = new THREE.Scene();
   /** 牌桌相机与园景相机：对局时俯看牌桌、平看园景，主菜单时两者重合 */
   readonly camT = new THREE.PerspectiveCamera(45, 1.5, 1, 400);
@@ -48,8 +48,11 @@ export class Stage {
   private w = 1; private h = 1; private lastCookie = -1; private lastShadow = -1;
   /** 打雷时回调，用来播放雷声 */
   onThunder: ((delay: number, power: number) => void) | null = null;
+  /** 换人画面：桌子收起来，只留一位牌友在台前 */
+  get casting(): boolean { return this.people.star.on; }
   /** 对局镜头被外界轻微推动（胡牌时拉近等） */
   readonly nudge = { dolly: 0, yaw: 0, lift: 0 };
+  private readonly probe = new THREE.PerspectiveCamera();
 
   constructor(canvas: HTMLCanvasElement, assets: Assets, w: WeatherNow) {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
@@ -57,7 +60,7 @@ export class Stage {
     r.toneMapping = THREE.NeutralToneMapping; r.autoClear = false;
     const noise = makeNoiseTexture(256);
     this.table = new Table(assets); this.tiles = new TileSet(assets.atlas, assets.atlasN);
-    this.garden = new Garden(assets, noise);
+    this.garden = new Garden(assets, noise); this.people = new People(assets.models.chinese_armchair);
     this.cookie = new Cookie(noise);
     this.tableScene.add(this.table.group, this.tiles.mesh, this.tiles.contact);
 
@@ -124,6 +127,7 @@ export class Stage {
     this.rim.color.set(0xfff3e0); this.rim.intensity = mix(1.42, 1.1, m.lamp);
     this.tableScene.environmentIntensity = mix(0.62, 0.5, m.lamp);
     if (env) this.bakeEnv();
+    this.people.apply(m, this.env?.texture ?? null);
     this.tiles.moved = true;
   }
 
@@ -163,25 +167,30 @@ export class Stage {
   private menuPose(): CamPose {
     const a = this.w / this.h, back = Math.max(0, 1.5 - a) * 40;
     const p = new THREE.Vector3(0, FLOOR_Y + 1.62 * M, 3.05 * M + back);
-    return { p, look: p.clone().add(new THREE.Vector3(0, -Math.sin(0.1), -Math.cos(0.1)).multiplyScalar(100)), fov: 41, sx: -0.13, sy: 0 };
+    return { p, look: p.clone().add(new THREE.Vector3(0, -Math.sin(0.1), -Math.cos(0.1)).multiplyScalar(100)), fov: 41, sx: -0.143, sy: 0 };
   }
 
-  private static view(c: THREE.PerspectiveCamera, w: number, h: number, sx: number, sy: number): void {
-    if (Math.abs(sx) + Math.abs(sy) > 1e-4) c.setViewOffset(w, h, -sx * w, -sy * h, w, h); else c.clearViewOffset();
-    c.aspect = w / h; c.updateProjectionMatrix();
+  /** 对局时三位牌友露脸的位置：两边的人贴着桌子的斜边，对面的人刚好高出桌沿 */
+  private seatSpots(B: CamPose): void {
+    const c = this.probe, W = this.w, H = this.h, rem = this.rem, at = (x: number, z: number) => { const q = new THREE.Vector3(x * TABLE_HALF, 0.45, z * TABLE_HALF).project(c); return { x: (q.x * 0.5 + 0.5) * W, y: (-q.y * 0.5 + 0.5) * H }; };
+    c.position.copy(B.p); c.lookAt(B.look); c.fov = B.fov; viewOf(c, W, H, B.sx, B.sy); c.updateMatrixWorld(); const far = at(-1, -1), near = at(-1, 1), y = far.y + 7.4 * rem, edge = far.x + ((near.x - far.x) * (y - far.y)) / (near.y - far.y), x = Math.min(edge * 0.5, 13 * rem);
+    const s = this.people.seats; s[3].spot = { x, y, px: 42 * rem }; s[1].spot = { x: W - x, y, px: 42 * rem }; s[2].spot = { x: W / 2, y: far.y - 8.6 * rem, px: 31 * rem }; this.people.star.spot = { x: 0.357 * W, y: H * 0.545, px: 65 * rem };
   }
+  /** 界面的基本单位（和网页的 rem 一致），人物大小跟着它走 */
+  get rem(): number { return 10 * Math.min(2, Math.max(0.5, Math.min(this.w / 1440, this.h / 960))); }
 
   placeCameras(): void {
-    const A = this.menuPose(), B = this.playPose(), k = this.shot, n = this.nudge;
+    const A = this.menuPose(), B = this.playPose(), k = this.casting ? 0 : this.shot, n = this.nudge;
     const sway = 1 - k, sx = Math.sin(this.t * 0.13) * 1.6 * sway, sy = Math.sin(this.t * 0.17 + 1) * 0.5 * sway;
     const p = A.p.clone().lerp(B.p, k), look = A.look.clone().lerp(B.look, k); p.x += sx; p.y += sy;
     if (n.dolly || n.yaw || n.lift) { const d = p.clone().sub(look); d.applyAxisAngle(new THREE.Vector3(0, 1, 0), n.yaw).multiplyScalar(1 - n.dolly); p.copy(look).add(d); p.y += n.lift; }
-    const T = this.camT; T.position.copy(p); T.lookAt(look); T.fov = mix(A.fov, B.fov, k); Stage.view(T, this.w, this.h, mix(A.sx, B.sx, k), mix(A.sy, B.sy, k));
+    const T = this.camT; T.position.copy(p); T.lookAt(look); T.fov = mix(A.fov, B.fov, k); viewOf(T, this.w, this.h, mix(A.sx, B.sx, k), mix(A.sy, B.sy, k));
 
     // 园景镜头：站在桌边平视，水平线落在画面高处；与牌桌镜头分开取景，两边都好看
     const pitch = this.view === 'big' ? 0.272 : 0.235;
     const E = this.camE, ep = new THREE.Vector3(0, FLOOR_Y + 1.7 * M, 2.2 * M), el = ep.clone().add(new THREE.Vector3(0, -Math.sin(pitch), -Math.cos(pitch)).multiplyScalar(100));
-    E.position.copy(A.p).lerp(ep, k); E.position.x += sx; E.position.y += sy; E.lookAt(A.look.clone().lerp(el, k)); E.fov = mix(A.fov, 44, k); Stage.view(E, this.w, this.h, mix(A.sx, 0, k), 0);
+    E.position.copy(A.p).lerp(ep, k); E.position.x += sx; E.position.y += sy; E.lookAt(A.look.clone().lerp(el, k)); E.fov = mix(A.fov, 44, k); viewOf(E, this.w, this.h, mix(A.sx, 0, k), 0);
+    A.p.x += sx; A.p.y += sy; this.seatSpots(B); this.people.frame(A, k, this.w, this.h);
   }
 
   /** 把牌的位置换算成屏幕像素（给飘字、箭头等界面元素定位） */
@@ -210,17 +219,17 @@ export class Stage {
       lerpMood(this.from, this.to, e, this.mood); this.applyMood(this.blend >= 1 || Math.floor(this.blend * 8) !== Math.floor((this.blend - dt / this.blendDur) * 8));
     }
     this.thunder(dt);
-    this.placeCameras(); this.garden.setShot(this.shot);
+    const cast = this.casting; this.placeCameras(); this.garden.setShot(cast ? 0 : this.shot);
     this.garden.tick(this.t, this.h / 900 * r.getPixelRatio()); this.table.plate.tick(this.t); this.tiles.time.value = this.t;
     if (this.t - this.lastCookie > 1 / 31) { this.lastCookie = this.t; this.cookie.render(r, this.t); }
-    this.tiles.sync();
+    this.tiles.sync(); this.people.tick(dt);
 
-    const s = r.shadowMap, play = this.shot > 0.995; r.setRenderTarget(null);
+    const s = r.shadowMap, play = cast || this.shot > 0.995; r.setRenderTarget(null);
     const shadowE = this.garden.shadowDirty && (!play || this.bgFrames === 0);
     if (!play) {
       this.bgFrames = 0; this.bgK = 0; r.clear(); s.needsUpdate = shadowE; if (shadowE) this.garden.shadowDirty = false; r.render(this.garden.scene, this.camE); r.clearDepth();
     } else {
-      // 对局中：园景以较低分辨率、每秒约 30 帧更新，再虚化铺底，省电又有景深
+      // 对局中和换人时：园景以较低分辨率、每秒约 30 帧更新，再虚化铺底，省电又有景深
       const pr = r.getPixelRatio(), k = this.quality === 'low' ? 0.5 : 0.66, W = Math.floor(this.w * pr * k), H = Math.floor(this.h * pr * k);
       if (!this.bg || this.bg.image.width !== W || this.bg.image.height !== H) { this.bg?.dispose(); this.bg = new THREE.FramebufferTexture(W, H); this.bg.minFilter = this.bg.magFilter = THREE.LinearFilter; this.bgMat.uniforms.uMap.value = this.bg; this.lastBg = -1; }
       this.bgK = Math.min(1, this.bgK + dt * 1.6);
@@ -232,6 +241,8 @@ export class Stage {
       const u = this.bgMat.uniforms; u.uPx.value.set(1 / W, 1 / H); u.uBlur.value = (H / 640) * 2.1 * this.bgK;
       r.clear(); s.needsUpdate = false; r.render(this.bgScene, this.bgCam);
     }
+    // 主菜单里人和桌子共用一套前后关系，手才搭得上桌面；镜头动起来以后，人画在桌子后面
+    s.needsUpdate = false; this.people.draw(r); if (cast) return; if (this.shot > 0.001) r.clearDepth();
     s.needsUpdate = this.tiles.moved || this.t - this.lastShadow > 2; if (s.needsUpdate) { this.lastShadow = this.t; this.tiles.moved = false; }
     r.render(this.tableScene, this.camT);
   }

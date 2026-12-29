@@ -14,7 +14,7 @@ const silent = (seen = []) => ({ play: async (ev) => void seen.push(...ev), sync
 
 test(`对局流程连打 ${N} 局：每个事件只演一次、次序不乱、每家盈亏相抵`, async () => {
   for (let i = 1; i <= N; i++) {
-    const seen = [], m = new M.Match(hinting(), silent(seen), () => 2, (h) => assertInvariants(h, 144)), r = await m.run(deal(i), false, 3);
+    const seen = [], m = new M.Match(hinting(), silent(seen), () => [2, 4, 6][i % 3], (h) => assertInvariants(h, 144), (s) => ['calm', 'swift', 'grand', 'pong', 'free'][(i + s) % 5]), r = await m.run(deal(i), false, 3);          // 三档水平、五种打法轮着来
     assert.equal(m.h.phase, 'ended'); assert.deepEqual(seen, m.h.log); assert.equal(r.deltas.reduce((a, b) => a + b, 0), 0);
   }
 });

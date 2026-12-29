@@ -1,15 +1,17 @@
 import type { HandResult, HandState } from '../engine/core.js';
 import { sortTiles, tileType } from '../engine/tiles.js';
-import { BACK, CLOTH, GIFT, OPPONENTS, TABLES, type Settings } from '../game/config.js';
+import { nameOf, type Cast } from '../game/cast.js';
+import { BACK, CLOTH, GIFT, TABLES, type Settings } from '../game/config.js';
 import { FAN_TABLE, fanName } from '../game/names.js';
 import type { LedgerRow, Profile } from '../game/profile.js';
 import { CITIES } from '../weather/cities.js';
 import { KIND_NAME, TIMES, type WeatherInfo } from '../weather/service.js';
 import type { SkyKind } from '../weather/types.js';
 import { assetUrl } from '../three/assets.js';
-import { AVATAR, COIN, weatherIcon } from './art.js';
+import { COIN, face, weatherIcon } from './art.js';
 import { T, countUp, h, money, sub, tile, wait } from './dom.js';
 
+export interface PauseItem { label: string; note?: string; cls?: string; fn: () => void }
 export interface PanelHooks { click(): void; say(key: string): void; stopSay(): void }
 
 /** 弹出的大面板：设置、账簿、番数表、教学、天气、结算 */
@@ -40,8 +42,9 @@ export class Panels {
   }
 
   /** 牌局中的菜单 */
-  pause(items: { label: string; note?: string; cls?: string; fn: () => void }[]): void {
-    const close = this.show(T('菜单'), h('div', { class: 'pause' }, ...items.map((i) => h('button', { class: `btn big ${i.cls ?? ''}`, onclick: () => { this.on.click(); close(); i.fn(); } }, h('b', {}, i.label), i.note ? h('small', {}, i.note) : null))), { cls: 'small' });
+  pause(items: (PauseItem | PauseItem[])[]): void {
+    const one = (i: PauseItem) => h('button', { class: `btn big ${i.cls ?? ''}`, onclick: () => { this.on.click(); close(); i.fn(); } }, h('b', {}, i.label), i.note ? h('small', {}, i.note) : null);
+    const close = this.show(T('菜单'), h('div', { class: 'pause' }, ...items.map((i) => (Array.isArray(i) ? h('div', { class: 'pair' }, ...i.map(one)) : one(i)))), { cls: 'small' });
   }
 
   // —— 设置 ——
@@ -78,7 +81,7 @@ export class Panels {
       ]],
       [T('关于'), () => [h('div', { class: 'about' },
         h('div', { class: 'app' }, h('img', { src: assetUrl('icon.png'), alt: '' }), h('div', {}, h('b', {}, T('粤韵雀局')), h('small', {}, T('版本 1.0.0')))),
-        ...['单机游戏，不用登录，没有广告；牌局和银包都存在这台平板上。', '这里的钱只是游戏积分，不能兑换真钱。', '粤语配音由电脑合成，福伯、彩姐、阿明都是虚构人物。', '天气资料来自 Open-Meteo.com，备用来源是挪威气象局（MET Norway）。'].map((t) => h('p', {}, T(t))),
+        ...['单机游戏，不用登录，没有广告；牌局和银包都存在这台平板上。', '这里的钱只是游戏积分，不能兑换真钱。', '粤语配音由电脑合成。福伯、彩姐、阿明是虚构人物；其他牌友是照着亲友做的公仔，声音和打法都不是本人的。', '天气资料来自 Open-Meteo.com，备用来源是挪威气象局（MET Norway）。'].map((t) => h('p', {}, T(t))),
         h('button', { class: 'btn', onclick: () => { this.on.click(); void this.credits(); } }, T('素材与开源鸣谢')))]],
     ];
     const body = h('div', { class: 'list' }), bar = h('nav', { class: 'tabs' });
@@ -131,12 +134,12 @@ export class Panels {
   }
 
   // —— 教学 ——
-  teach(sayText: (key: string) => string): Promise<void> {
+  teach(cast: Cast, sayText: (key: string) => string): Promise<void> {
     const t = (...n: number[]) => h('div', { class: 'tiles lg' }, ...n.map((x) => tile(x))), grp = (...g: number[][]) => h('div', { class: 'grps' }, ...g.map((x) => t(...x)));
     const btn = (cls: string, s: string) => h('span', { class: `btn act demo ${cls}` }, h('b', {}, T(s)));
     const sum = (have: number[], got: number, cls: string, label: string) => h('div', { class: 'sum' }, t(...have), h('p', { class: 'plus' }, '+'), t(got), h('p', { class: 'plus' }, '→'), btn(cls, label));
     const pages: [string, () => Node[]][] = [
-      ['欢迎来学打麻雀', () => [h('div', { class: 'faces' }, ...(['fuk', 'choi', 'ming'] as const).map((k) => h('i', { class: 'face', html: AVATAR[k] }))), h('p', {}, T('福伯、彩姐、阿明陪你打。没有时间限制，慢慢来。'))]],
+      ['欢迎来学打麻雀', () => [h('div', { class: 'faces' }, face(cast[3]), face(cast[2]), face(cast[1])), h('p', {}, T('{a}、{b}、{c}陪你打。没有时间限制，慢慢来。', { a: T(nameOf(cast[3])), b: T(nameOf(cast[2])), c: T(nameOf(cast[1])) }))]],
       ['摸一张，打一张', () => [h('p', {}, T('一共有三种花色和字牌')), grp([0, 1, 2, 3, 4], [9, 10, 11, 12, 13], [18, 19, 20, 21, 22]), grp([27, 28, 29, 30], [31, 32, 33], [34, 35, 38, 39])]],
       ['刻子和顺子', () => [h('p', {}, T('三张一样，叫刻子')), grp([31, 31, 31], [12, 12, 12]), h('p', {}, T('三张连着，叫顺子')), grp([2, 3, 4], [23, 24, 25])]],
       ['四组加一对，就能胡', () => [grp([0, 1, 2], [13, 13, 13], [23, 24, 25], [27, 27, 27]), h('p', {}, T('再加一对眼')), grp([32, 32])]],
@@ -157,9 +160,9 @@ export class Panels {
   }
 
   // —— 结算 ——
-  result(hs: HandState, r: HandResult, m: { before: number; after: number; delta: number }, base: number): Promise<'next' | 'home'> {
+  result(cast: Cast, hs: HandState, r: HandResult, m: { before: number; after: number; delta: number }, base: number): Promise<'next' | 'home'> {
     return new Promise((res) => {
-      const w = r.winners[0], me = w?.seat === 0, draw = r.type === 'draw', name = (s: number) => (s === 0 ? T('我') : T(OPPONENTS[s as 1 | 2 | 3].name));
+      const w = r.winners[0], me = w?.seat === 0, draw = r.type === 'draw', name = (s: number) => (s === 0 ? T('我') : T(nameOf(cast[s])));
       const title = draw ? T('流局') : me ? (r.type === 'zimo' ? T('自摸！你赢了') : T('胡了！你赢了')) : r.type === 'zimo' ? T('{who}自摸', { who: name(w.seat) }) : T('{who}胡了', { who: name(w.seat) });
       const amount = h('b', { class: 'num amount' }, money(0)), bal = h('b', { class: 'num' }, money(m.before));
       // 标题下面说清楚钱是怎么来、怎么去的
@@ -168,12 +171,12 @@ export class Panels {
         : me ? (zimo ? (all ? T('三家都给你钱') : T('{who}包牌，给你钱', { who: by })) : all ? T('{who}放炮，三家给你钱', { who: by }) : T('{who}放炮，给你钱', { who: by }))
         : r.deltas[0] < 0 ? (!zimo && r.discarderSeat === 0 ? T('这张牌是你打出的') : all ? T('三家都要给钱') : T('这局由你包牌'))
         : zimo ? T('这局你不用给钱') : T('{who}放炮，你不用给钱', { who: by });
-      const body = h('div', { class: `res ${m.delta > 0 ? 'win' : m.delta < 0 ? 'lose' : 'even'}` }, h('div', { class: 'top' }, w ? h('i', { class: 'face', html: AVATAR[w.seat === 0 ? 'me' : OPPONENTS[w.seat as 1 | 2 | 3].id] }) : null, h('div', {}, h('h2', {}, title), h('p', {}, how)), h('div', { class: 'cash' }, amount, h('div', { class: 'bal' }, h('i', { class: 'coin', html: COIN }), h('span', {}, T('银包')), bal))));
+      const body = h('div', { class: `res ${m.delta > 0 ? 'win' : m.delta < 0 ? 'lose' : 'even'}` }, h('div', { class: 'top' }, w ? face(cast[w.seat], true) : null, h('div', {}, h('h2', { class: w && !me ? 'plain' : '' }, title), h('p', {}, how)), h('div', { class: 'cash' }, amount, h('div', { class: 'bal' }, h('i', { class: 'coin', html: COIN }), h('span', {}, T('银包')), bal))));
       if (w) {
         const p = hs.players[w.seat], hand = sortTiles(p.hand.filter((u) => u !== w.winUid));
         body.append(h('div', { class: 'whand' }, ...p.melds.map((x) => h('span', { class: 'g' }, ...x.uids.map((u) => tile(tileType(u))))), h('span', { class: 'g' }, ...hand.map((u) => tile(tileType(u)))), h('span', { class: 'g last' }, tile(tileType(w.winUid)), h('small', {}, r.type === 'zimo' ? T('自摸') : T('胡这张')))));
         body.append(h('div', { class: 'cols' }, h('div', { class: 'fanlist' }, ...w.items.map((i) => h('div', {}, h('span', {}, T(fanName(i.key))), h('b', {}, T('{n}番', { n: i.fan })))), h('div', { class: 'sum' }, h('span', {}, w.capped ? T('封顶') : T('一共')), h('b', {}, T('{n}番', { n: w.fan })))),
-          h('div', { class: 'pays' }, ...[0, 1, 2, 3].map((s) => { const d = s === 0 ? m.delta : r.deltas[s]; return h('div', { class: d > 0 ? 'plus' : d < 0 ? 'minus' : '' }, h('i', { class: 'face', html: AVATAR[s === 0 ? 'me' : OPPONENTS[s as 1 | 2 | 3].id] }), h('span', {}, name(s), r.type === 'ron' && r.discarderSeat === s ? h('small', {}, T('放炮')) : null), h('b', { class: 'num' }, d === 0 ? '$0' : money(d, true))); }), h('p', { class: 'note' }, (w.fan ? T('底{b}，{n}番就是翻{k}倍', { b: money(base), n: w.fan, k: 2 ** w.fan }) : T('底{b}，没有番就收一份底', { b: money(base) })) + (zimo && all ? T('；自摸三家各付一半') : '')))));
+          h('div', { class: 'pays' }, ...[0, 1, 2, 3].map((s) => { const d = s === 0 ? m.delta : r.deltas[s]; return h('div', { class: d > 0 ? 'plus' : d < 0 ? 'minus' : '' }, face(cast[s]), h('span', {}, name(s), r.type === 'ron' && r.discarderSeat === s ? h('small', {}, T('放炮')) : null), h('b', { class: 'num' }, d === 0 ? '$0' : money(d, true))); }), h('p', { class: 'note' }, (w.fan ? T('底{b}，{n}番就是翻{k}倍', { b: money(base), n: w.fan, k: 2 ** w.fan }) : T('底{b}，没有番就收一份底', { b: money(base) })) + (zimo && all ? T('；自摸三家各付一半') : '')))));
       } else body.append(h('p', { class: 'note big' }, T('没有人胡牌，庄家不变，再来一局')));
       let out: 'next' | 'home' = 'next';
       body.append(h('div', { class: 'row' }, h('button', { class: 'btn big', onclick: () => { this.on.click(); out = 'home'; close(); } }, T('回主页')), h('button', { class: 'btn big red go', onclick: () => { this.on.click(); close(); } }, T('下一局'))));

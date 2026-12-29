@@ -1,4 +1,5 @@
 import type { FanItem, HandResult, HandState } from '../engine/core.js';
+import { DEFAULT_CAST, parseCast, type Cast } from './cast.js';
 import { DEFAULT_SETTINGS, GIFT, GIFT_BELOW, START_MONEY, TABLES, type Level, type Settings } from './config.js';
 import { native } from './native.js';
 
@@ -6,13 +7,13 @@ export interface LedgerRow { t: number; kind: 'zimo' | 'ron' | 'lose' | 'none' |
 export interface Stats { hands: number; wins: number; zimo: number; bestFan: number; bestWin: number; run: number; bestRun: number }
 export interface Session { table: 0 | 1 | 2; level: Level; dealer: number; first: number; wind: number; streak: number; handNo: number; opp: [number, number, number]; net: number }
 export interface Profile {
-  v: 1; money: number; stats: Stats; ledger: LedgerRow[]; settings: Settings; session: Session | null; live: HandState | null; undoLeft: number; taught: boolean; tips: number; city: { name: string; lat: number; lon: number } | null; cityAsked: boolean;
+  v: 1; money: number; stats: Stats; ledger: LedgerRow[]; settings: Settings; cast: Cast; session: Session | null; live: HandState | null; undoLeft: number; taught: boolean; tips: number; city: { name: string; lat: number; lon: number } | null; cityAsked: boolean;
 }
 
 const KEY = 'yueyun.save.v1', LEDGER_MAX = 200;
 
 export function newProfile(): Profile {
-  return { v: 1, money: START_MONEY, stats: { hands: 0, wins: 0, zimo: 0, bestFan: 0, bestWin: 0, run: 0, bestRun: 0 }, ledger: [], settings: structuredClone(DEFAULT_SETTINGS), session: null, live: null, undoLeft: 0, taught: false, tips: 0, city: null, cityAsked: false };
+  return { v: 1, money: START_MONEY, stats: { hands: 0, wins: 0, zimo: 0, bestFan: 0, bestWin: 0, run: 0, bestRun: 0 }, ledger: [], settings: structuredClone(DEFAULT_SETTINGS), cast: [...DEFAULT_CAST], session: null, live: null, undoLeft: 0, taught: false, tips: 0, city: null, cityAsked: false };
 }
 
 /** 三位牌友带来的本钱，随台的大小变 */
@@ -28,7 +29,7 @@ export function parseProfile(text: string | null | undefined): Profile | null {
     const d = newProfile(), s = { ...d.settings, ...o.settings, weather: { ...d.settings.weather, ...o.settings?.weather } };
     for (const k of Object.keys(d.settings) as (keyof Settings)[]) if (typeof s[k] !== typeof d.settings[k]) (s[k] as unknown) = d.settings[k];
     const live = o.live && Array.isArray(o.live.wall) && Array.isArray(o.live.players) && o.live.phase === 'playing' ? o.live : null;
-    return { ...d, ...o, v: 1, money: Math.max(0, Math.round(o.money)), stats: { ...d.stats, ...o.stats }, ledger: Array.isArray(o.ledger) ? o.ledger.slice(0, LEDGER_MAX) : [], settings: s, session: o.session ?? null, live: o.session ? live : null } as Profile;
+    return { ...d, ...o, v: 1, money: Math.max(0, Math.round(o.money)), stats: { ...d.stats, ...o.stats }, ledger: Array.isArray(o.ledger) ? o.ledger.slice(0, LEDGER_MAX) : [], settings: s, cast: parseCast(o.cast), session: o.session ?? null, live: o.session ? live : null } as Profile;
   } catch { return null; }
 }
 

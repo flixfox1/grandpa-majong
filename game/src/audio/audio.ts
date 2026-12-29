@@ -7,13 +7,16 @@ import INDEX from './index.gen.json';
  * 声音总台。每种语音、音效都是把许多小段 MP3 首尾相接成一个文件，
  * index.gen.json 记着每段的字节范围，用到哪段才解码哪段，平板不会一下子占很多内存。
  */
-type Clip = [start: number, end: number, sec: number, text?: string];
+type Clip = [start: number, end: number, sec: number, text?: string, skip?: number];
 const VOICE = INDEX.voice as unknown as Record<string, Record<string, Clip>>, SFX = INDEX.sfx as unknown as Record<string, Clip>;
+/** 彩姐的开场白「哎呀，又見到你喇！」后面那半句，跳过前 2.5 秒单独用，好几位牌友共用这把嗓子也不会老讲同一句 */
+{ const [a, b, sec] = VOICE.choi.greet; VOICE.choi.chat_4 = [a, b, sec - 2.5, '今日我手風好順，你小心啲呀！', 2.5]; }
 export type Track = 'day' | 'rain' | 'night';
 export type Amb = 'birds' | 'crickets' | 'drizzle' | 'rain' | 'heavy' | null;
 export type UiSfx = 'click' | 'turn' | 'alert' | 'gift' | 'win' | 'lose' | 'count' | 'thunder1' | 'thunder2';
 
-const PAN: Record<VoiceId, number> = { narr: 0, ming: 0.55, fuk: 0, choi: -0.55 };
+/** who 是谁在说（同一个人的新话会打断旧话，两个人用同一把嗓子就互不相干）；rate 音调；pan 左右 */
+export interface Tone { who?: string; rate?: number; pan?: number }
 const AMB_GAIN: Record<string, number> = { birds: 0.34, crickets: 0.3, drizzle: 0.42, rain: 0.6, heavy: 0.8 };
 const vol = (n: number) => (n / 5) ** 1.6;
 
@@ -22,7 +25,7 @@ export class AudioBox {
   private readonly g: Record<'master' | 'voice' | 'music' | 'duck' | 'sfx' | 'amb', GainNode> | null = null;
   private readonly files = new Map<string, Promise<ArrayBuffer | null>>();
   private readonly clips = new Map<string, Promise<AudioBuffer | null>>();
-  private readonly speaking = new Map<VoiceId, { stop(): void }>();
+  private readonly speaking = new Map<string, { stop(): void }>();
   private talk = 0; private seqId = 0;
   private bgm: { el: HTMLAudioElement; g: GainNode; track: Track } | null = null; private wantTrack: Track | null = null;
   private ambNode: { src: AudioBufferSourceNode; g: GainNode; kind: Amb } | null = null; private wantAmb: Amb = null;
@@ -65,22 +68,24 @@ export class AudioBox {
   }
   has(voice: VoiceId, key: string): boolean { return !!VOICE[voice]?.[key]; }
   text(voice: VoiceId, key: string): string { return VOICE[voice]?.[key]?.[3] ?? ''; }
+  /** 这句话原声有几秒 */
+  length(voice: VoiceId, key: string): number { return VOICE[voice]?.[key]?.[2] ?? 0; }
 
   // —— 人声 ——
   get busy(): boolean { return this.talk > 0; }
   /** 说一句；同一个人的新话会打断旧话。返回时已经说完（或被打断） */
-  async say(voice: VoiceId, key: string, gain = 1): Promise<boolean> {
-    const c = VOICE[voice]?.[key], x = this.ctx, g = this.g; if (!c || !x || !g || !this.running || !this.v.voice) return false; this.hush(voice);
-    let dead = false, src: AudioBufferSourceNode | null = null, end: (ok: boolean) => void = () => {}; const me = { stop: () => { dead = true; try { src?.stop(); } catch { /* 已停 */ } end(false); } }; this.speaking.set(voice, me);
-    const b = await this.clip(`audio/${voice}.mp3`, c); if (!b || dead) { if (this.speaking.get(voice) === me) this.speaking.delete(voice); return false; }
+  async say(voice: VoiceId, key: string, gain = 1, { who = voice, rate = 1, pan = 0 }: Tone = {}): Promise<boolean> {
+    const c = VOICE[voice]?.[key], x = this.ctx, g = this.g; if (!c || !x || !g || !this.running || !this.v.voice) return false; this.hush(who);
+    let dead = false, src: AudioBufferSourceNode | null = null, end: (ok: boolean) => void = () => {}; const me = { stop: () => { dead = true; try { src?.stop(); } catch { /* 已停 */ } end(false); } }; this.speaking.set(who, me);
+    const b = await this.clip(`audio/${voice}.mp3`, c); if (!b || dead) { if (this.speaking.get(who) === me) this.speaking.delete(who); return false; }
     return new Promise((res) => {
-      this.duck(1); let done = false; end = (ok) => { if (done) return; done = true; if (this.speaking.get(voice) === me) this.speaking.delete(voice); this.duck(-1); res(ok); };
-      const s = src = x.createBufferSource(), k = x.createGain(), p = x.createStereoPanner(); s.buffer = b; k.gain.value = gain; p.pan.value = PAN[voice]; s.connect(k).connect(p).connect(g.voice); s.onended = () => end(!dead); s.start(); setTimeout(() => end(!dead), b.duration * 1000 + 400);
+      this.duck(1); let done = false; end = (ok) => { if (done) return; done = true; if (this.speaking.get(who) === me) this.speaking.delete(who); this.duck(-1); res(ok); };
+      const s = src = x.createBufferSource(), k = x.createGain(), p = x.createStereoPanner(); s.buffer = b; s.playbackRate.value = rate; k.gain.value = gain; p.pan.value = pan; s.connect(k).connect(p).connect(g.voice); s.onended = () => end(!dead); s.start(0, c[4] ?? 0); setTimeout(() => end(!dead), ((b.duration - (c[4] ?? 0)) / rate) * 1000 + 400);
     });
   }
   /** 旁白连着说几句；中途 hush('narr') 或另起一串就停 */
   async seq(keys: string[], gapMs = 90): Promise<boolean> { const id = ++this.seqId; for (const k of keys) { if (id !== this.seqId) return false; if (!(await this.say('narr', k)) && this.running && this.v.voice && this.has('narr', k)) return false; if (id !== this.seqId) return false; await new Promise((r) => setTimeout(r, gapMs)); } return true; }
-  hush(voice?: VoiceId): void { if (voice) this.speaking.get(voice)?.stop(); else { this.seqId++; for (const s of [...this.speaking.values()]) s.stop(); } }
+  hush(who?: string): void { if (who) this.speaking.get(who)?.stop(); else { this.seqId++; for (const s of [...this.speaking.values()]) s.stop(); } }
   private duck(d: number): void { this.talk = Math.max(0, this.talk + d); const x = this.ctx, g = this.g; if (x && g) g.duck.gain.setTargetAtTime(this.talk ? 0.42 : 1, x.currentTime, this.talk ? 0.06 : 0.45); }
 
   // —— 背景音乐 ——

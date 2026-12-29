@@ -1,6 +1,8 @@
 import * as AI from '../engine/ai.js';
 import { applyDiscard, applySelfAction, cloneState, countsFromUids, getSelfActions, getWaitsForCounts, submitClaimDeclaration, type Claim, type HandResult, type HandState, type LogEvent, type SelfAction } from '../engine/core.js';
 import { tileType } from '../engine/tiles.js';
+import type { Style } from './cast.js';
+import { chooseClaim, pickDiscard } from './style.js';
 
 export class Aborted extends Error { constructor() { super('aborted'); } }
 
@@ -30,7 +32,7 @@ export class Match {
   private past: HandState[] = [];
   h!: HandState;
 
-  constructor(private readonly human: HumanPort, private readonly view: MatchView, private readonly level: () => number, private readonly onState: (h: HandState, undoLeft: number) => void) {}
+  constructor(private readonly human: HumanPort, private readonly view: MatchView, private readonly level: () => number, private readonly onState: (h: HandState, undoLeft: number) => void, private readonly style: (seat: number) => Style = () => 'free') {}
 
   stop(): void { this.stopped = true; }
   private check(): void { if (this.stopped) throw new Aborted(); }
@@ -65,7 +67,7 @@ export class Match {
     }
     await this.view.think(s, h); this.check();
     const lv = s === 0 ? 5 : this.level(), pv = AI.makePublicView(h, s), a = acts.length ? AI.chooseSelfAction(pv, acts, lv) : null;
-    this.h = a ? applySelfAction(h, s, a, QUIET) : applyDiscard(h, s, AI.pickDiscard(pv, lv), QUIET); return false;
+    this.h = a ? applySelfAction(h, s, a, QUIET) : applyDiscard(h, s, pickDiscard(pv, lv, s === 0 ? 'free' : this.style(s)), QUIET); return false;
   }
 
   private async claims(h: HandState): Promise<boolean> {
@@ -82,7 +84,7 @@ export class Match {
     }
     while (h.turnPhase === 'claim' && h.phase === 'playing') {
       const s = Object.keys(h.pendingClaims).map(Number).find((x) => !h.claimDeclarations[x]); if (s === undefined) break;
-      h = submitClaimDeclaration(h, s, AI.chooseClaim(AI.makePublicView(h, s), h.pendingClaims[s], this.level()), QUIET);
+      h = submitClaimDeclaration(h, s, chooseClaim(AI.makePublicView(h, s), h.pendingClaims[s], this.level(), this.style(s)), QUIET);
     }
     this.h = h; return false;
   }

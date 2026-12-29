@@ -1,10 +1,11 @@
-import type { Claim, HandState, SelfAction } from './core.js';
+import type { Claim, HandState, Meld, Rules, SelfAction } from './core.js';
 import type { TileType, Uid } from './tiles.js';
 
-export interface PublicView { seat: number; myHand: Uid[]; [k: string]: unknown }
+export interface PublicPlayer { seat: number; melds: Meld[]; discards: { uid: Uid }[] }
+export interface PublicView { seat: number; myHand: Uid[]; players: PublicPlayer[]; rules: Rules; [k: string]: unknown }
 export interface Candidate {
   tileType: TileType; sampleUid: Uid; shanten: number; ukeireCount: number; waits: { tileType: TileType; remaining: number }[];
-  riskLevel: 'safe' | 'low' | 'mid' | 'high'; ev: number;
+  riskLevel: 'safe' | 'low' | 'mid' | 'high'; riskScore: number; projectedFan: number; ev: number;
 }
 export function makePublicView(st: HandState, seat: number): PublicView;
 export function getVisibleCounts(view: PublicView): Int8Array;
