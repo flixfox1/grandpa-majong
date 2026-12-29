@@ -17,7 +17,7 @@ step = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a)
 class Face:
     def __init__(s, F, look):
         s.F, s.k = F, look; s.ex, s.ey, s.ew, s.eu, s.el, s.et, s.ir = look['eye']; s.my, s.mw, s.mc, s.mt, s.gape, s.lu, s.ll, s.tooth, s.mo = look['mouth']; s.fn = lambda q: F.head(q, False); top = s.ey + s.eu * .5
-        s.ez = s.z(np.array([s.ex]), np.array([top]))[0] - EYE - .0004; s.E = V3(s.ex, top, s.ez); s.C = V3(0, -.030, -.004); s.points(); s.weave()
+        s.bx = s.ex - look['cross']; s.ez = s.z(np.array([s.bx]), np.array([top]))[0] - EYE - .0004; s.E = V3(s.bx, top, s.ez); s.C = V3(0, -.030, -.004); s.points(); s.weave()
 
     def z(s, x, y):
         """从正前方看过去，(x, y) 处脸的表面在哪"""
@@ -33,7 +33,7 @@ class Face:
     def lips(s, m, part, open_, smile=0.):
         """嘴唇的四条线：part 0 上唇上沿，1 上唇下沿，2 下唇上沿，3 下唇下沿；m 是横向位置 −1…1。闭着是一道弯弯的笑，张开时上唇拉平、下唇往下"""
         n = np.clip(1 - m * m, 0, 1); k = np.clip(open_, 0, 1); c = (s.mc + (s.mt - s.mc) * k) * (1 + .30 * smile); yt = s.my + .0014 * smile - c * n ** .92; yb = yt - open_ * s.gape * n ** .66
-        return m * s.mw * (1 + .05 * smile), [yt + s.lu * n ** .75 * (1 - .24 * np.exp(-m * m * 60)), yt, yb, yb - s.ll * n ** .62][part]
+        yb = yb + .0005 * n * (1 - min(1., k / .1)); return m * s.mw * (1 + .05 * smile), [yt + s.lu * n ** .75 * (1 - .24 * np.exp(-m * m * 60)), yt, yb, yb - s.ll * n ** .62][part]
 
     # —— 铺点 ——
     def points(s):
@@ -75,8 +75,8 @@ class Face:
         eye = np.array([t[0] == 'eye' and t[1] == 0 for t in s.tag])[s.src]; inn = np.array([t[0] == 'lip' and (t[1] in (1, 2) or t[2] == 1.) for t in s.tag])[s.src]; m = s.full[T].mean(1); u = (np.abs(m[:, 0]) - s.ex) / s.ew; k = np.clip(np.abs(m[:, 0]) / s.mw, 0, 1); hole = eye[T].all(1) & (np.abs(u) < 1) & (m[:, 1] < s.lid(u, 1) + 1e-6) & (m[:, 1] > s.lid(u, -1) - 1e-6); hole |= inn[T].all(1) & (m[:, 1] < s.lips(k, 1, 1.)[1] + 1e-6) & (m[:, 1] > s.lips(k, 2, 1.)[1] - 1e-6); s.tri = T[~hole]
 
     # —— 表情 ——
-    def arcs(s, x, a, h): r = np.sqrt(np.maximum((EYE + h) ** 2 - (x - s.ex) ** 2, 1e-8)); return s.E[1] + r * np.sin(a), s.ez + r * np.cos(a)
-    def angle(s, x, y, h=.0): r = np.sqrt(np.maximum((EYE + h) ** 2 - (x - s.ex) ** 2, 1e-8)); return np.arcsin(np.clip((y - s.E[1]) / r, -1, 1))
+    def arcs(s, x, a, h): r = np.sqrt(np.maximum((EYE + h) ** 2 - (x - s.bx) ** 2, 1e-8)); return s.E[1] + r * np.sin(a), s.ez + r * np.cos(a)
+    def angle(s, x, y, h=.0): r = np.sqrt(np.maximum((EYE + h) ** 2 - (x - s.bx) ** 2, 1e-8)); return np.arcsin(np.clip((y - s.E[1]) / r, -1, 1))
     def closing(s, u, a, up, blink):
         """眨眼时眼皮上的一点转到哪个角度；up 上眼皮，a 是睁眼时的角度"""
         x = s.ex + u * s.ew; hi, lo = s.angle(x, s.lid(u, 1)), s.angle(x, s.lid(u, -1)); meet = lo + (hi - lo) * .10; fold = s.angle(x, s.lid(u, 1) + s.rings[3]); f = np.where(up, np.clip((fold - a) / np.maximum(fold - hi, 1e-5), 0, 1.6), 1.); return np.where(up, a + (fold - (fold - meet) * f - a) * blink, a + (meet - lo) * np.exp(-np.maximum(lo - a, 0) / .16) * blink)
@@ -107,42 +107,42 @@ class Face:
             a, b = np.asarray(a), np.asarray(b); k = np.arange(len(a) if close else len(a) - 1); l = (k + 1) % len(a); q = np.vstack([np.column_stack([a[k], a[l], b[l]]), np.column_stack([a[k], b[l], b[k]])]); return q[:, ::-1] if flip else q
         inv = {(int(i), float(g)): k for k, (i, g) in enumerate(zip(s.src, s.sgn))}; mate = lambda i, g: inv[(int(i), float(g))] if (int(i), float(g)) in inv else inv[(int(i), 1.0)]; full = lambda ids, g: np.array([mate(i, g) for i in ids])
         for g in (1, -1):                                                   # 眼皮的厚度
-            ids = np.arange(count, count + len(R0)); T.append(quads(full(R0, g), ids, True, g > 0)); C.append(np.vstack([toneL * [.62, .42, .40]] * len(R0))); count += len(R0)
-        loop = [mate(i, 1) for i in top] + [mate(corner, 1)] + [mate(i, 1) for i in low[::-1]] + [mate(i, -1) for i in low[1:]] + [mate(corner, -1)] + [mate(i, -1) for i in top[:0:-1]]; prev = np.array(loop); L = len(loop); s.bag = [(.0030, .985, lipc * .55), (.0080, .94, lipc * .26), (.0190, .74, np.array([.115, .020, .013]))]
-        for back, k, col in s.bag: ids = np.arange(count, count + L); T.append(quads(prev, ids, True, True)); C.append(np.vstack([col] * L)); prev = ids; count += L
-        T.append(np.column_stack([prev, np.full(L, count), np.roll(prev, -1)])); C.append(np.array([[.05, .008, .008]])); count += 1
-        w = np.cumsum([0, .0140, .0112, .0088, .0070]); w = w / w[-1] * mw * s.k.get('row', .86); s.teeth = []; ivory = lin(np.array([.975, .945, .905]))
+            ids = np.arange(count, count + 2 * len(R0)).reshape(2, -1); T.append(quads(ids[0], ids[1], True, g > 0)); C.append(np.vstack([toneL * [.80, .60, .54]] * ids.size)); count += ids.size
+        loop = [mate(i, 1) for i in top] + [mate(corner, 1)] + [mate(i, 1) for i in low[::-1]] + [mate(i, -1) for i in low[1:]] + [mate(corner, -1)] + [mate(i, -1) for i in top[:0:-1]]; prev = None; L = len(loop); s.bag = [(0., 1., lipc * [.46, .28, .24]), (.0030, .985, lipc * [.26, .11, .08]), (.0080, .94, np.array([.070, .006, .003])), (.0190, .74, np.array([.050, .004, .002]))]
+        for back, k, col in s.bag: ids = np.arange(count, count + L); T += [] if prev is None else [quads(prev, ids, True, True)]; C.append(np.vstack([col] * L)); prev = ids; count += L
+        T.append(np.column_stack([prev, np.full(L, count), np.roll(prev, -1)])); C.append(np.array([[.03, .002, .001]])); count += 1
+        w = np.cumsum([0, *s.k['teeth']]); s.teeth = []; ivory = lin(np.array([.975, .950, .920]))
         for g in (1, -1):
             for a, b in zip(w[:-1], w[1:]):                                 # 上排牙，一颗一小片，下边的角是圆的
-                x = np.array([a, a + (b - a) * .16, (a + b) / 2, b - (b - a) * .16, b]); ids = np.arange(count, count + 15).reshape(3, 5); count += 15; s.teeth.append((g, x)); [T.append(quads(ids[k], ids[k + 1], False, g > 0)) for k in range(2)]; sh = np.array([[.50, .62, .60], [.93, 1, .98], [.95, 1, 1], [.93, 1, .98], [.50, .62, .60]]).T * (1 - .42 * rise(x, mw * .40, mw * .95)); C.append((sh[..., None] ** V3(.62, 1, 1.25) * ivory).reshape(-1, 3))
-        ids = np.arange(count, count + 18).reshape(2, 9); count += 18; T.append(quads(ids[0], ids[1], False, True)); C.append(np.repeat((ivory * [.50, .54, .56])[None] * (1 - .45 * rise(np.abs(np.linspace(-1, 1, 9)), .5, 1))[:, None], 1, 0)); C.append(C[-1] * .9); ids = np.arange(count, count + 35).reshape(5, 7); count += 35; [T.append(quads(ids[k], ids[k + 1], False)) for k in range(4)]; C.append(np.vstack([lin(np.array([.84, .42, .35])) * v for v in np.repeat([.40, .72, .78, .50, .22], 7)])); s.extra = np.vstack(C); s.loop, s.R0 = np.array(loop), R0; s.n0 = len(s.full); tri = np.vstack([s.tri, *T])
+                x = np.array([a, a + (b - a) * .13, (a + b) / 2, b - (b - a) * .13, b]); ids = np.arange(count, count + 15).reshape(3, 5); count += 15; s.teeth.append((g, x)); [T.append(quads(ids[k], ids[k + 1], False, g > 0)) for k in range(2)]; sh = np.array([[.48, .58, .60], [.88, .96, .95], [.90, .97, .97], [.88, .96, .95], [.48, .58, .60]]).T * (1 - .55 * rise(x, w[-1] * .42, w[-1] * 1.06)); C.append((sh[..., None] ** V3(.62, 1, 1.25) * ivory).reshape(-1, 3))
+        ids = np.arange(count, count + 18).reshape(2, 9); count += 18; T.append(quads(ids[0], ids[1], False, True)); C.append(np.repeat((ivory * [.50, .54, .56])[None] * (1 - .45 * rise(np.abs(np.linspace(-1, 1, 9)), .5, 1))[:, None], 1, 0)); C.append(C[-1] * .9); ids = np.arange(count, count + 35).reshape(5, 7); count += 35; [T.append(quads(ids[k], ids[k + 1], False)) for k in range(4)]; C.append(np.vstack([lin(np.array([.80, .40, .32])) * v for v in np.repeat([.36, .62, .66, .40, .16], 7)])); s.extra = np.vstack(C); s.loop, s.R0 = np.array(loop), R0; s.n0 = len(s.full); tri = np.vstack([s.tri, *T])
 
         def place(**m):
             q = s.pose(**m); p = q[s.src] * np.column_stack([s.sgn, np.ones((len(s.src), 2))]); o = m.get('open_'); o = s.mo if o is None else o; sm = m.get('smile', 0.); out = [p]
-            for g in (1, -1): r = p[full(R0, g)]; c = s.E * [g, 1, 1]; out.append(c + unit(r - c) * (EYE - .0012))
+            for g in (1, -1): r = p[full(R0, g)]; c = s.E * [g, 1, 1]; out += [r, c + unit(r - c) * (EYE - .0012)]
             r = p[s.loop]; c = r.mean(0)
             for back, k, _ in s.bag: e = c + (r - c) * [k, k, 1]; e[:, 2] = r[:, 2] - back; out.append(e)
             out.append((c - [0, 0, .026])[None]); yt = lambda x: s.lips(np.clip(x / (mw * (1 + .05 * sm)), 0, 1), 1, o, sm)[1]; yb = s.lips(np.array([0.]), 2, o, sm)[1][0]
-            z0, z1 = s.z(np.array([0., mw * .8]), np.full(2, s.my)); arch = lambda x: z0 - .0062 - .0060 * max(0., 1 - o / .3) - (z0 - z1) * (x / (mw * .8)) ** 2; H = lambda x: s.tooth * (1 - .66 * (x / mw) ** 2); up = s.k['veil'] * (1 - np.clip((o - s.mo) / .5, 0, 1))
-            for g, x in s.teeth: t = yt(x) + up; h = H(x); low = np.array([.0030, .0005, 0, .0005, .0030]) * min(1., s.tooth / .012); y = np.stack([t + .0022, t - h * .5, t - h + low]); z = arch(x)[None] - np.array([[.0008, .0001, 0, .0001, .0008]]) - np.array([[.0004], [0], [.0006]]); out.append(np.column_stack([np.tile(x * g, 3), y.ravel(), np.broadcast_to(z, (3, 5)).ravel()]))
-            x = np.linspace(-1, 1, 9) * mw * (s.k.get('row', .86) - .05); t = yt(np.abs(x)) + up; z = arch(x) - .0022; out += [np.column_stack([x, t + .0024, z]), np.column_stack([x, t - H(x) + .0016, z])]
+            z0, z1 = s.z(np.array([0., mw * .8]), np.full(2, s.my)); arch = lambda x: z0 - .0092 - .0040 * max(0., 1 - o / .3) - (z0 - z1) * (x / (mw * .8)) ** 2; H = lambda x: s.tooth * (1 - .66 * (x / mw) ** 2); up = s.k['veil'] * (1 - np.clip((o - s.mo) / .5, 0, 1))
+            for g, x in s.teeth: t = yt(x) + up; h = H(x); low = np.array([.0020, .0003, 0, .0003, .0020]) * min(1., s.tooth / .012); y = np.stack([t + .0022, t - h * .5, t - h + low]); z = arch(x)[None] - np.array([[.0008, .0001, 0, .0001, .0008]]) - np.array([[.0004], [0], [.0006]]); out.append(np.column_stack([np.tile(x * g, 3), y.ravel(), np.broadcast_to(z, (3, 5)).ravel()]))
+            x = np.linspace(-1, 1, 9) * (w[-1] - .0018); t = yt(np.abs(x)) + up; z = arch(x) - .0022; out += [np.column_stack([x, t + .0024, z]), np.column_stack([x, t - H(x) + .0016, z])]
             u = np.linspace(-1, 1, 7)
             for v, dy, dz in ((0, -.0035, -.0165), (1, .0000, -.0125), (2, .0032, -.0125), (3, .0060, -.0155), (4, .0076, -.0210)): out.append(np.column_stack([u * mw * .62, yb + dy * (1 - .45 * u * u) + .0012 * u * u - .0004 * (1 - np.abs(u) * 6).clip(0), z0 + dz - .0050 * u * u]))
             return np.vstack(out)
         k = s.k['lashes']; us = np.array([s.tag[i][4] for i in R0[:n]]); lashc, browny = lin(hexc(s.k['lash'])), toneL * [.36, .22, .19]; LT, LC = [], []; lc = 0
         for g in (1, -1):
-            a = np.arange(lc, lc + 5 * (n + 3)).reshape(5, n + 3); lc += a.size; f = g < 0
-            for j in range(4): LT.append(quads(a[j, :n] if j < 2 else a[j], a[j + 1, :n] if j < 2 else a[j + 1], False, not f))
-            fade = np.r_[.25, .8, np.ones(n - 1), .9, .6, .0][:n + 3]; col = np.zeros((5, n + 3, 4)); col[:, :, :3] = lashc; col[0, :, 3] = 0; col[1, :, 3] = .46; col[2, :, 3] = fade; col[3, :, 3] = fade; col[4, :, 3] = 0; col[1, [0, n - 1], 3] = .2; LC.append(col.reshape(-1, 4)); b = np.arange(lc, lc + 3 * n).reshape(3, n); lc += b.size; LT += [quads(b[0], b[1], False, f), quads(b[1], b[2], False, f)]; al = .30 + .5 * rise(us, -.7, .9); col = np.zeros((3, n, 4)); col[..., :3] = browny; col[1, :, 3] = al; col[0, :, 3] = al * .9; LC.append(col.reshape(-1, 4))
+            a = np.arange(lc, lc + 6 * (n + 3)).reshape(6, n + 3); lc += a.size; f = g < 0
+            for j in range(5): LT.append(quads(a[j, :n] if j < 3 else a[j], a[j + 1, :n] if j < 3 else a[j + 1], False, not f))
+            fade = np.r_[np.ones(n + 1), .9, .7]; col = np.zeros((6, n + 3, 4)); col[:, :, :3] = lashc; col[1, :, 3] = .34; col[2, :, 3] = .96; col[3, :, 3] = fade; col[4, :, 3] = fade; LC.append(col.reshape(-1, 4)); b = np.arange(lc, lc + 3 * n).reshape(3, n); lc += b.size; LT += [quads(b[0], b[1], False, f), quads(b[1], b[2], False, f)]; al = .10 + .5 * rise(us, .0, .95); col = np.zeros((3, n, 4)); col[..., :3] = browny; col[1, :, 3] = al; col[0, :, 3] = al * .9; LC.append(col.reshape(-1, 4))
         J = np.array([[A[('eye', j, 1, i)] for i in range(n)] for j in range(4)]); B = np.array([[A.get(('eye', j, -1, i), A[('eye', j, 1, i)]) for i in range(n)] for j in range(3)])
 
         def lash(**m):
-            q = s.pose(**m); bl = m.get('blink', 0.); out = []; P = q[J]; c = s.E; thick = k * (.0013 + .0014 * rise(us, -1.0, -.3)); wing = np.maximum(0, us - .82) * k * .006; hi = 1.35 * thick + wing
-            off = lambda i, d: P[0, i] + unit(P[2, i] - P[0, i]) * d
-            lift = lambda p, h: p + unit(p - c) * h; m0 = P[0]; down = lambda d: np.array([c + (lambda v, a: np.array([v[0], v[1] * np.cos(a) - v[2] * np.sin(a), v[1] * np.sin(a) + v[2] * np.cos(a)]))(p - c, d * (1 - bl) / EYE) for p in m0]); a0 = down(.0060); a0 = c + unit(a0 - c) * (EYE + .0005); a1 = c + unit(m0 - c) * (EYE + .0006)
-            outer = lambda y0, y1: np.array([[P[0, -1, 0] + d, P[0, -1, 1] + y0 + (y1 - y0) * t, 0] for d, t in ((.0015, .33), (.0030, .67), (.0045, 1.))]); w0, w1, w2 = outer(-.0006, -.0002), outer(hi[-1] * .8, .0012 * k), outer(hi[-1] * .8 + .0006, .0014 * k)
+            q = s.pose(**m); bl = m.get('blink', 0.); out = []; P = q[J]; c = s.E; hi = k * np.interp(us, [-1, -.75, -.2, .35, .75, 1], [.0014, .0024, .0034, .0041, .0038, .0027])
+            off = lambda i, d: P[0, i] + D[i] * d
+            lift = lambda p, h: p + unit(p - c) * h; D = unit(P[2] - P[0]); D[0], D[-1] = unit(D[0] + D[1]), unit(D[-1] * .25 + D[-2]); m0 = P[0] - D * .0007; down = lambda d: np.array([c + (lambda v, a: np.array([v[0], v[1] * np.cos(a) - v[2] * np.sin(a), v[1] * np.sin(a) + v[2] * np.cos(a)]))(p - c, d * (1 - bl) / EYE) for p in m0]); ball = lambda p: c + unit(p - c) * (EYE + .0006); a0, a1, a2 = ball(down(.0062)), ball(down(.0009)), ball(m0)
+            outer = lambda y0, y1: np.array([[P[0, -1, 0] + d, P[0, -1, 1] + y0 + (y1 - y0) * t, 0] for d, t in ((.0020, .33), (.0036, .67), (.0052, 1.))]); w0, w1, w2 = outer(-.0002, -.0012), outer(hi[-1] * .80, -.0008), outer(hi[-1] * .80 + .0006, -.0005)
             for w_ in (w0, w1, w2): w_[:, 2] = np.interp(w_[:, 0], P[:4, -1, 0], P[:4, -1, 2]) + .0009
-            pad = lambda r: np.vstack([r, np.repeat(r[-1:], 3, 0)]); r2 = lift(m0, .0007) - [0, .0003, 0]; r3 = np.array([lift(off(i, hi[i]), .0008) for i in range(n)]); r4 = np.array([lift(off(i, hi[i] + .0007), .0005) for i in range(n)]); up_ = np.vstack([pad(a0), pad(a1), r2, w0, r3, w1, r4, w2]); Q = q[B]; lo = np.vstack([c + unit(Q[0] - c) * (EYE + .0004), lift(Q[0] * .8 + Q[1] * .2, .0006), lift(Q[0] * .25 + Q[1] * .75, .0004)])
+            pad = lambda r: np.vstack([r, np.repeat(r[-1:], 3, 0)]); r2 = lift(m0, .0008); r3 = np.array([lift(off(i, hi[i]), .0008) for i in range(n)]); r4 = np.array([lift(off(i, hi[i] + .0007), .0005) for i in range(n)]); up_ = np.vstack([pad(a0), pad(a1), pad(a2), r2, w0, r3, w1, r4, w2]); Q = q[B]; lo = np.vstack([c + unit(Q[0] - c) * (EYE + .0004), lift(Q[0] * .8 + Q[1] * .2, .0006), lift(Q[0] * .25 + Q[1] * .75, .0004)])
             for g in (1, -1): out += [up_ * [g, 1, 1], lo * [g, 1, 1]]
             return np.vstack(out)
         q = s.full; uv = np.vstack([s.uv(s.pose()[s.src][:, :2] * np.column_stack([s.sgn, np.ones(len(s.src))]), q[:, 2]), np.tile([.978, .982], (len(s.extra), 1))]); return dict(head=(place, tri, uv, s.n0), lash=(lash, s.outward(lash(), np.vstack(LT)), np.vstack(LC)))
@@ -175,14 +175,16 @@ class Face:
         f = np.zeros(x.shape)
         for *P, w, a in K['marks']: d, k = arc(*P); f = np.maximum(f, a * fur(d, w * (.45 + .55 * np.sin(np.pi * np.clip(k, .04, .96)))) * step(0, .12, k + .02) * step(1.02, .80, k))
         col = col * (1 - (1 - np.array([.66, .47, .37])) * np.clip(f, 0, 1)[..., None]); ny = (181 - s.F.nos) / 1000; sz = s.F.nose
-        d, k = arc(*[(a * sz, ny + b * sz) for a, b in ((.0262, .0030), (.0268, -.0045), (.0215, -.0112), (.0125, -.0128), (.0060, -.0142), (0, -.0146))]); col = col * (1 - (1 - np.array([.72, .50, .40])) * (.64 * fur(d, .0021) * step(-.02, .30, k))[..., None])          # 鼻翼和鼻头底下的轮廓
-        d = np.hypot((x - .0102 * sz) / .0056, (y - ny + .0118 * sz) / .0026); col = col * (1 - (1 - np.array([.40, .22, .17])) * (.24 * step(1.15, .45, d))[..., None])
+        at = lambda P: [(a * sz, ny + b * sz) for a, b in P]; deep = lambda col, c, f: col * (1 - (1 - np.array(c)) * f[..., None])
+        d, k = arc(*at(((.0180, .0100), (.0228, .0058), (.0250, .0002), (.0240, -.0046), (.0205, -.0084), (.0160, -.0094), (.0120, -.0082)))); col = deep(col, [.66, .47, .37], .56 * fur(d, .0014) * step(-.05, .40, k) + .14 * fur(d, .0036) * step(.1, .6, k))          # 鼻翼的弧线
+        d, k = arc(*at(((.0094, -.0084), (.0076, -.0108), (.0046, -.0125), (0, -.0130)))); col = deep(col, [.62, .43, .33], .40 * fur(d, .0018) + .16 * fur(d, .0046))                                    # 鼻头底下
+        d, k = arc(*at(((.0172, -.0078), (.0118, -.0040), (.0064, -.0092)))); col = deep(col, [.32, .16, .10], .52 * fur(d, .0009 + .0005 * np.sin(np.pi * np.clip(k, 0, 1))) * step(-.05, .30, k) * step(1.05, .70, k))          # 两道小小的鼻孔
         # 眼皮：睫毛上方一道浅浅的褶，眼裂边上稍微暗一点
-        u = (x - ex) / ew; uc = np.clip(u, -1, 1); hi, lo = s.lid(uc, 1) + s.et * (u - uc), s.lid(uc, -1) + s.et * (u - uc); col = col * (1 - (1 - np.array([.66, .47, .38])) * (K['crease'] * fur(y - hi - .0082 - .0008 * u, .0011) * step(1.02, .60, np.abs(u + .05)))[..., None]); col = col * (1 - (1 - np.array([.80, .64, .56])) * (.55 * step(.010, 0, np.abs(y - hi)) * step(1.30, .6, np.abs(u)))[..., None]); col = col * (1 - (1 - np.array([.80, .62, .54])) * (.50 * step(.0050, 0, np.abs(y - lo)) * step(1.15, .7, np.abs(u)))[..., None])
+        u = (x - ex) / ew; uc = np.clip(u, -1, 1); hi, lo = s.lid(uc, 1) + s.et * (u - uc), s.lid(uc, -1) + s.et * (u - uc); col = col * (1 - (1 - np.array([.66, .47, .38])) * (K['crease'] * fur(y - hi - .0068, .0010) * step(-.55, .15, u) * step(1.10, .85, u))[..., None]); col = col * (1 - (1 - np.array([.80, .64, .56])) * (.42 * step(.010, 0, np.abs(y - hi)) * step(1.30, .6, np.abs(u)))[..., None]); col = col * (1 - (1 - np.array([.80, .62, .54])) * (.36 * step(.0022, 0, np.abs(y - lo)) * step(1.15, .7, np.abs(u)))[..., None]); col = mix(col, lin(hexc('#ffd3ac')), .55 * step(.0012, .0030, lo - y) * step(.0085, .0045, lo - y) * step(1.05, .55, np.abs(u)))
         # 眉毛：中间厚、两头收，外梢尖
-        x0, y0, x1, y1, bow, hw, al = K['brow']; k = np.clip((x - x0) / (x1 - x0), 0, 1); mid = y0 + (y1 - y0) * k + bow * np.where(k < .42, 1 - ((.42 - k) / .42) ** 2, 1 - ((k - .42) / .58) ** 2); wd = hw * np.sqrt(np.clip(1 - np.clip(1 - k / .20, 0, 1) ** 2, 0, 1)) * (.80 + .20 * step(.05, .42, k)) * (1 - .86 * step(.40, 1.02, k)); d = np.maximum(np.abs(y - mid) - wd, np.maximum(x0 - x, x - x1)); bc = lin(hexc(K['browColor'])); hair = 1 + K['browLine'] * np.sin((x * .9 + (y - mid) * 1.6) * 1250) + K['browLine'] * 1.6 * (y - mid) / hw; col = mix(col, np.clip(bc * hair[..., None], 0, 1), al * step(.0012, -.0010, d))
+        x0, y0, x1, y1, bow, hw, al = K['brow']; k = np.clip((x - x0) / (x1 - x0), 0, 1); mid = y0 + (y1 - y0) * k + bow * np.where(k < .42, 1 - ((.42 - k) / .42) ** 2, 1 - ((k - .42) / .58) ** 2); wd = hw * np.sqrt(np.clip(1 - np.clip(1 - k / .20, 0, 1) ** 2, 0, 1)) * (.80 + .20 * step(.05, .42, k)) * (1 - .84 * step(.56, 1.04, k)); d = np.maximum(np.abs(y - mid) - wd, np.maximum(x0 - x, x - x1)); bc = lin(hexc(K['browColor'])); hair = 1 + K['browLine'] * np.sin((x * .9 + (y - mid) * 1.6) * 1250) + K['browLine'] * 1.6 * (y - mid) / hw; col = mix(col, np.clip(bc * hair[..., None], 0, 1), al * step(.0012, -.0010, d))
         # 嘴唇
-        lip = lin(hexc(K['lip'])); q = np.clip(x / mw, 0, 1); nn = 1 - q * q; ml = x - mw; L4 = [s.lips(q, i, s.mo)[1] for i in range(4)]; yc = (L4[1] + L4[2]) / 2; ring = np.maximum(np.maximum(y - L4[0], L4[3] - y), ml); tint = np.where(y > yc, .90, 1 + .18 * fur(y - (L4[2] - s.ll * .45), s.ll * .35)); col = mix(col, lip * tint[..., None], step(.0030, -.0024, ring) * K['lips']); line = np.where(y > yc, np.abs(y - L4[1]), np.abs(y - L4[2]) + .0004 + .0010 * step(.0, .35, s.mo)); dark = lin(hexc(K['line'])); col = mix(col, dark, aa(np.maximum(line - (.0016 - .0007 * min(1., s.mo / .4)) * (.45 + .55 * nn), ml - .0012)) * .85); c = s.lips(np.array([1.]), 1, s.mo)[1][0]; col = mix(col, dark, .60 * step(.0030, .0006, np.hypot(x - mw, y - c)))
+        lip = lin(hexc(K['lip'])); q = np.clip(x / mw, 0, 1); nn = 1 - q * q; ml = x - mw; L4 = [s.lips(q, i, s.mo)[1] for i in range(4)]; yc = (L4[1] + L4[2]) / 2; ring = np.maximum(np.maximum(y - L4[0], L4[3] - y), ml); tint = np.where(y > yc, .90, 1 + .18 * fur(y - (L4[2] - s.ll * .45), s.ll * .35)); col = mix(col, lip * tint[..., None], step(.0030, -.0024, ring) * K['lips']); line = np.where(y > yc, np.abs(y - L4[1]), np.abs(y - L4[2]) + .0004 + .0010 * step(.0, .35, s.mo)); dark = lin(hexc(K['line'])); col = mix(col, dark, aa(np.maximum(line - (.0016 - .0007 * min(1., s.mo / .4)) * (.45 + .55 * nn), ml - .0012)) * .85); c = s.lips(np.array([1.]), 1, s.mo)[1][0]; col = mix(col, dark, .45 * step(.0024, .0004, np.hypot(x - mw, y - c)))
         out = np.where(col <= .0031308, col * 12.92, 1.055 * np.clip(col, 0, 1) ** (1 / 2.4) - .055); out[-24:, -22:] = 1; b = io.BytesIO(); Image.fromarray(np.round(np.clip(out, 0, 1) * 255).astype('u1')).save(b, 'WEBP', quality=93, method=6); return b.getvalue()
 
     # —— 眼球 ——
@@ -192,7 +194,7 @@ class Face:
         r = np.sin(np.radians(wide)); return P * (EYE - .0004), np.vstack(T), P, np.column_stack([.5 + .5 * P[:, 0] / r, .5 - .5 * P[:, 1] / r])
 
     def iris(s, n=256, wide=70):
-        """深棕色的眼珠，一点高光靠近鼻子那边（画的是 +x 那只，另一只左右镜像）"""
-        r = np.sin(np.radians(wide)) * EYE; g = ((np.arange(n) + .5) / n * 2 - 1) * r; X, Y = np.meshgrid(g, -g); Y = Y - s.k['gazeY']; qx, qy = X / s.ir, Y / s.ir; d = np.hypot(qx, qy); px = 2 * r / n / s.ir; aa = lambda v: np.clip(.5 - v / (px * 1.2), 0, 1)[..., None]; c = lin(hexc(s.k['iris'])); w = np.tile(lin(np.array([.955, .915, .885])), (n, n, 1)) * (1 - .38 * step(.45, 1., np.abs(X) / s.ew))[..., None] * (1 - .28 * step(.006, .016, Y))[..., None]
-        i = c * (.34 + 1.05 * step(.30, .92, d) * step(.35, -.8, qy))[..., None]; i = i + (c * .22 - i) * step(.80, 1., d)[..., None]; i = np.array([.012, .007, .005]) + (i - np.array([.012, .007, .005])) * step(.40, .62, d)[..., None]; w = w + (i - w) * aa(d - 1); h = np.hypot(qx + .36, qy - .36); w = w + (1. - w) * aa(h - .195)
+        """深棕色的眼珠，两只眼的高光都在同一边（光从那边来）"""
+        r = np.sin(np.radians(wide)) * EYE; g = ((np.arange(n) + .5) / n * 2 - 1) * r; X, Y = np.meshgrid(g, -g); Y = Y - s.k['gazeY']; qx, qy = X / s.ir, Y / s.ir; d = np.hypot(qx, qy); px = 2 * r / n / s.ir; aa = lambda v: np.clip(.5 - v / (px * 1.2), 0, 1)[..., None]; c = lin(hexc(s.k['iris'])); w = np.tile(lin(np.array([.890, .845, .812])), (n, n, 1)) * (1 - .40 * step(.50, 1.1, np.abs(X) / s.ew))[..., None] * (1 - .34 * step(.002, .014, Y))[..., None]
+        i = c * (.34 + 1.05 * step(.30, .92, d) * step(.35, -.8, qy))[..., None]; i = i + (c * .22 - i) * step(.80, 1., d)[..., None]; i = np.array([.012, .007, .005]) + (i - np.array([.012, .007, .005])) * step(.40, .62, d)[..., None]; w = w + (i - w) * aa(d - 1); h = np.hypot(qx - .25, (qy - .11) * .90); w = w + (1. - w) * np.maximum(aa(h - .175), (.16 * np.exp(-((h - .12) / .12) ** 2))[..., None])
         out = np.where(w <= .0031308, w * 12.92, 1.055 * np.clip(w, 0, 1) ** (1 / 2.4) - .055); b = io.BytesIO(); Image.fromarray(np.round(np.clip(out, 0, 1) * 255).astype('u1')).save(b, 'WEBP', quality=92, method=6); return b.getvalue()

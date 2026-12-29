@@ -32,7 +32,7 @@ def settle(a, v, f, others):
 
 def shaded(kind, rgb, ao):
     """把遮蔽直接乘进顶点颜色：皮肤的暗处偏红，头发缝里更深（白发浅一些），布料均匀变暗。这样用标准材质就够了"""
-    a = np.clip(ao, 0, 1)[:, None]; return lin(rgb) * (np.maximum(a, .36) ** np.array([.46, .84, .98]) if kind == 'skin' else (lambda l: l + (1 - l) * a ** (2 - l * 1.8))(.22 + .40 * np.clip(rgb.mean(1, keepdims=True) - .3, 0, .6)) if kind == 'hair' else .30 + .70 * a)
+    a = np.clip(ao, 0, 1)[:, None]; return lin(rgb) * (np.maximum(a, .36) ** np.array([.42, .76, .90]) if kind == 'skin' else (lambda l: l + (1 - l) * a ** (2 - l * 1.8))(.22 + 1.25 * np.clip(rgb.mean(1, keepdims=True) - .3, 0, .6)) if kind == 'hair' else .30 + .70 * a)
 
 
 def smooth(P, T): n = np.zeros_like(P); f = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); [np.add.at(n, T[:, k], f) for k in range(3)]; return unit(n)
@@ -73,7 +73,7 @@ def heads(g, who, solid, world, M):
             out.append((k, d[sel], (unit(nrm + smooth(p, tri) - smooth(base, tri)) - nrm)[sel] * (np.linalg.norm(d, axis=1)[sel, None] > 6e-7)))
         return out
     g.add('face', M['face'], P0[keep], f, N0[keep], col[keep], uv[keep], 'head', morph=deltas(place, P0, N0, T, keep)); lash, LT, LC = part['lash']; L0 = lash(); LN = np.tile([0., .35, .94], (len(L0), 1)); g.add('lash', M['lash'], L0, LT, LN, LC, None, 'head', morph=[(k, d, n * 0) for k, d, n in deltas(lash, L0, LN, LT, np.arange(len(L0)))])
-    v, t, n, uv2 = face.ball(); [g.add(name, M['eye'], v, t, n, np.ones((len(v), 3)), uv2 if s > 0 else np.column_stack([1 - uv2[:, 0], uv2[:, 1]]), 'head', at=face.E * [s, 1, 1]) for name, s in (('eyeL', 1), ('eyeR', -1))]; return face, len(f) + len(LT) + 2 * len(t)
+    v, t, n, uv2 = face.ball(); [g.add(name, M['eye'], v, t, n, np.ones((len(v), 3)), uv2, 'head', at=face.E * [s, 1, 1]) for name, s in (('eyeL', 1), ('eyeR', -1))]; return face, len(f) + len(LT) + 2 * len(t)
 
 
 def make(id, out=OUT, stand=False):

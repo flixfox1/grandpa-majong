@@ -171,6 +171,17 @@ def strands(w=256, h=512, seed=5):
     z = (z - z.mean()) / z.std(); z = np.clip(.5 + .19 * z, 0, 1); return webp(Image.fromarray(np.repeat(((.80 + .20 * z) * 255).round().astype(np.uint8)[..., None], 3, 2)), 80), bumps(z, .62, 84)
 
 
+def streaks(w=256, h=512, seed=8, dark=.44):
+    """和 strands 一样的发丝，另外隔一段就有一两根浅棕色的细丝，用在一层层羽毛一样的深色短发上。底色压得暗（dark 是底色相当于浅丝的几成），顶点色给的是浅丝的颜色。返回 (颜色, 法线)"""
+    col, nrm = strands(w, h, seed); g = np.asarray(Image.open(io.BytesIO(col)).convert('L')).astype(float) / 255; r = np.random.default_rng(seed); x = np.arange(w) / w; y = np.arange(h)[:, None] / h; f = np.zeros((h, w))
+    for i in range(11): c = (i + r.uniform(.15, .85)) / 11 + .012 * np.sin(y * TAU + 1) + .006 * np.sin(2 * y * TAU + 2.2) + .004 * np.sin(TAU * (y + r.random())); d = np.abs((x[None] - c + .5) % 1 - .5); f = np.maximum(f, np.exp(-(d / r.uniform(.0035, .0075)) ** 2) * r.uniform(.45, 1) * np.clip(.60 + .75 * np.sin(TAU * (y * r.integers(1, 3) + r.random())), 0, 1))
+    k = (dark + .55 * (g - .9)[..., None]) * np.array([.985, .99, 1.03]); k = k + (np.array([1., .965, .92]) - k) * f[..., None]; return webp(Image.fromarray((np.clip(k, 0, 1) * 255).round().astype(np.uint8)), 82), nrm
+
+
+def threads():
+    """棕色长发：发丝一缕缕的，底色和浅丝差得小一些"""
+    return streaks(seed=9, dark=.70)
+
 
 def carve(w=128, h=256, seed=3):
     """雕出来的头发上那几道柔和的沟：比发丝宽、比发丝软，用在白发上。返回 (颜色, 法线)"""

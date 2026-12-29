@@ -53,10 +53,11 @@ class Glb:
         """tile=False：不重复平铺。脸的贴图左右两边颜色不同，平铺的话边上会渗进另一头的颜色"""
         self.images.append({'bufferView': self.view(webp), 'mimeType': 'image/webp'}); self.tex.append({'sampler': 0 if tile else 1, 'extensions': {'EXT_texture_webp': {'source': len(self.images) - 1}}}); return len(self.tex) - 1
 
-    def material(self, name, rough=0.6, metal=0.0, tex=None, nrm=None, alpha=1.0, both=False, move=None, blend=False):
+    def material(self, name, rough=0.6, metal=0.0, tex=None, nrm=None, alpha=1.0, both=False, move=None, blend=False, glow=0.0):
         m = {'name': name, 'pbrMetallicRoughness': {'baseColorFactor': [1, 1, 1, alpha], 'metallicFactor': metal, 'roughnessFactor': rough}}; T = lambda i: {'index': i, **({'extensions': {'KHR_texture_transform': move}} if move else {})}
         if tex is not None: m['pbrMetallicRoughness']['baseColorTexture'] = T(tex)
         if nrm is not None: m['normalTexture'] = T(nrm)
+        if glow: m.update(emissiveFactor=[glow] * 3, emissiveTexture=T(tex))          # 自己发一点点光：眼里的高光夜里也亮
         if alpha < 1 or blend: m['alphaMode'] = 'BLEND'
         if both: m['doubleSided'] = True
         self.mats.append(m); return len(self.mats) - 1

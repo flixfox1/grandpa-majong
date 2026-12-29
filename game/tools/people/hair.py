@@ -89,7 +89,7 @@ def trim(P, G, low, jit=.004, seed=0, least=3):
     return P[ok], G[ok], ok
 
 
-SHAPE = {'leaf': ([0, .10, .38, .68, .88, 1], [.72, .92, 1, .80, .44, .02]), 'long': ([0, .10, .40, .80, .94, 1], [.45, .75, 1, .86, .48, .05]), 'soft': ([0, .10, .35, .80, .95, 1], [.55, .80, 1, .98, .80, .42]), 'root': ([0, .3, .7, .9, 1], [1, 1, .72, .38, .04]), 'curl': ([0, .15, .42, .70, .88, 1], [.60, .92, 1, .80, .42, .06])}
+SHAPE = {'wave': ([0, .10, .32, .56, .76, .90, 1], [.50, .82, 1, .97, .78, .46, .05]), 'leaf': ([0, .10, .38, .68, .88, 1], [.72, .92, 1, .80, .44, .02]), 'long': ([0, .10, .40, .80, .94, 1], [.45, .75, 1, .86, .48, .05]), 'soft': ([0, .10, .35, .80, .95, 1], [.55, .80, 1, .98, .80, .42]), 'root': ([0, .3, .7, .9, 1], [1, 1, .72, .38, .04]), 'feather': ([0, .10, .32, .56, .76, .90, 1], [.50, .80, 1, .88, .58, .25, .01]), 'curl': ([0, .15, .42, .70, .88, 1], [.60, .92, 1, .80, .42, .06])}
 
 
 def locks(P, G, w, h, kind='leaf'):
@@ -122,17 +122,17 @@ class Hair:
 
 
 class Sculpt(Hair):
-    """整块雕出来的头发：发束和底层融在一起，只留下圆润的沟，适合波波头这类蓬松的发型。soft 是沟有多圆，tris 是这一块的面数，over 是另外盖在上面的发片"""
-    def __init__(s, S, cap, base, tip=None, var=.05, seed=1, streak=None, over=(), soft=.0030, tris=6500, h=.0025, box=((-.20, -.21, -.20), (.20, .19, .19)), around=4, shine=.30):
-        super().__init__(S, cap, base, tip, var, seed, streak, around, shine); s.L, s.soft, s.tris, s.h, s.box = Locks(s.S, soft), soft, tris, h, box; s.top = Hair(over, None, base, tip, var * 1.4, seed + 1, streak and (streak[0], .5), around) if len(over) else None
+    """整块雕出来的头发：发束和底层融在一起，只留下圆润的沟，适合波波头这类蓬松的发型。soft 是沟有多圆，tris 是这一块的面数，over 是另外盖在上面的发片，deep 是露出来的底层画深几成"""
+    def __init__(s, S, cap, base, tip=None, var=.05, seed=1, streak=None, over=(), soft=.0030, tris=6500, h=.0025, box=((-.20, -.21, -.20), (.20, .19, .19)), around=4, shine=.30, deep=.25):
+        super().__init__(S, cap, base, tip, var, seed, streak, around, shine); s.deep = deep; s.L, s.soft, s.tris, s.h, s.box = Locks(s.S, soft), soft, tris, h, box; s.top = Hair(over, None, base, tip, var * 1.4, seed + 1, streak and (streak[0], .5), around) if len(over) else None
 
     def __call__(s, p): return add(s.L(p), s.cap(p), s.soft)
 
     def mesh(s):
         """每个三角形归最近的一束管：贴图坐标顺着那一束走，换了束的地方把点拆开；颜色在相邻两束之间匀开，看不出接缝"""
-        v, f = mesh(s, *s.box, s.h, s.tris); seg = s.L.query(v[f].mean(1))[1]; t = f.ravel(); g = np.repeat(seg, 3); S = s.L.S[g]; key, first, inv = np.unique(np.column_stack([t, S]), axis=0, return_index=True, return_inverse=True); t, S = t[first], S[first]; V = v[t]
-        u, d = s.L.coord(V, s.near(V, S)); e = np.array([s.L.T[s.L.S == i].max() for i in range(len(s.S))]); k = np.clip(d / e[S], 0, 1)[:, None]; col = (s.base[S] * (1 - k * k) + s.tips[S] * k * k) * (.82 + .24 * np.minimum(1, k * 1.7)); wd = np.array([s.L.W[s.L.S == i].max() for i in range(len(s.S))])[S]; col = col * (1 + s.shine * (1 - 1.9 * np.clip(np.abs(u) / (wd * .92), 0, 1)[:, None] ** 1.6)); m = np.zeros((len(v), 4)); np.add.at(m, t, np.column_stack([col, np.ones(len(t))])); col = (m[:, :3] / np.maximum(m[:, 3:], 1))[t]
-        out = [V, inv.reshape(-1, 3), unit(grad(s, V, .0006)), np.clip(col, 0, 1), np.clip((np.column_stack([s.off[S, 0] + u / TILE[0], s.off[S, 1] + d / TILE[1]]) + [1, 0]) / [4, 8], 0, 1)]
+        v, f = mesh(s, *s.box, s.h, s.tris); c = v[f].mean(1); seg = s.L.query(c)[1]; t = f.ravel(); S = s.L.S[np.repeat(seg, 3)]; bare = np.repeat(s.L(c) > .0045, 3); key, first, inv = np.unique(np.column_stack([t, S * 2 + bare]), axis=0, return_index=True, return_inverse=True); t, S, bare = t[first], S[first], bare[first]; V = v[t]
+        u, d = s.L.coord(V, s.near(V, S)); e = np.array([s.L.T[s.L.S == i].max() for i in range(len(s.S))]); k = np.clip(d / e[S], 0, 1)[:, None]; col = (s.base[S] * (1 - k * k) + s.tips[S] * k * k) * (.82 + .24 * np.minimum(1, k * 1.7)); wd = np.array([s.L.W[s.L.S == i].max() for i in range(len(s.S))])[S]; col = col * (1 + s.shine * (1 - 1.9 * np.clip(np.abs(u) / (wd * .92), 0, 1)[:, None] ** 1.6)); m = np.zeros((len(v), 4)); np.add.at(m, t, np.column_stack([col, np.ones(len(t))])); col = (m[:, :3] / np.maximum(m[:, 3:], 1))[t] * (1 - s.deep * rise(s.L(V), .001, .012))[:, None]          # 露在外面的底层（脖子后面那一片）画深，也不铺发丝
+        out = [V, inv.reshape(-1, 3), unit(grad(s, V, .0006)), np.clip(col, 0, 1), np.clip((np.where(bare[:, None], PLAIN, np.column_stack([s.off[S, 0] + u / TILE[0], s.off[S, 1] + d / TILE[1]])) + [1, 0]) / [4, 8], 0, 1)]
         if s.top: q = s.top.mesh(); hid = s(q[0]) < -.0010; T = q[1][~hid[q[1]].all(1)]; w, i = np.unique(T, return_inverse=True); out = [np.vstack([a, b]) for a, b in zip(out, (q[0][w], i.reshape(-1, 3) + len(V), q[2][w], q[3][w], q[4][w]))]
         return out
 
@@ -144,6 +144,7 @@ class Sculpt(Hair):
         return out
 
 
+PLAIN = (.27, .85)                                                         # 贴图上没有浅丝的一点
 MOVE = {'offset': [-1, 0], 'scale': [4, 8]}                                # 贴图坐标存在 0–1 里，材质里再换算回来
 
 
@@ -187,6 +188,17 @@ def window(front, side):
     X, R = np.array(sorted(front), float).T; r, z = np.array(side, float).T; return lambda p: np.maximum(np.interp(row(p), r, z) - p[:, 2], (np.interp(p[:, 0], X, R, -60, -60) - row(p)) / 1000)
 
 
+def whorl(H, W, n=7, r=.060, w=.0150, h=.36, turn=.5, lift=(-.004, .0010, .0030, .0040, .0045), start=.3, kind='feather', seg=8):
+    """发旋：一小圈从 W 往四周散开的发束，把头顶盖严"""
+    a = np.arange(n) * 2 * np.pi / n + start; g = unit(grad(H, W[None]))[0]; x = unit(np.cross(g, V3(0, 0, 1))); y = np.cross(g, x); D = np.cos(a)[:, None] * x + np.sin(a)[:, None] * y; q = np.linspace(0, 1, 5)[None, :, None]; C = W + D[:, None] * r * q + np.cross(g, D)[:, None] * r * turn * q ** 2; P, G = spline(H, onto(H, C.reshape(-1, 3), 0).reshape(C.shape), seg, np.tile(lift, (n, 1))); return locks(P, G, w, w * h, kind)
+
+
+def bevel(H, edge, out=.010, k=.022):
+    """把外形在脸旁边削成一个斜面：从贴着脸的发际线 edge [(第几行, 离中线, 前后)…] 往外、往后展开，正面就看得到两鬓的头发。返回 (新的外形, 沿斜面离发际线多远)"""
+    r, x, z = np.array(sorted(edge), float).T; at = lambda p: (np.abs(p[:, 0]) - np.interp(row(p), r, x), p[:, 2] - np.interp(row(p), r, z))
+    return lambda p: (lambda a, b: both(H(p), a * .72 + b * .69 - out, k))(*at(p)), lambda p: (lambda a, b: a * .69 - b * .72)(*at(p))
+
+
 def dress(id, H, h=.45, lift=(-.010, .004, .003), kind='curl', seg=16, views='flb', wide=1.0, up=0.0, seed=1):
     """照 hairdo.py 里从设计稿描下来的中心线摆一头头发；从左侧看的那些左右各放一份。写在前面的是上面一层，up 是最上层比最下层多垫高多少"""
     r = np.random.default_rng(seed); J = []
@@ -199,9 +211,9 @@ def dress(id, H, h=.45, lift=(-.010, .004, .003), kind='curl', seg=16, views='fl
     return S
 
 
-def waves(H, way, keep, order, w, h, L, lift=(-.010, .002, .004), root=-.004, hook=.9, side=None, seg=14, kind='curl', gap=.84, tail=.24, dots=1500, over=(), cover=1.0, vary=.0022, seed=1):
+def waves(H, way, keep, order, w, h, L, lift=(-.010, .002, .004), root=-.004, hook=.9, side=None, seg=14, kind='curl', gap=.84, tail=.24, dots=1500, over=(), cover=1.0, vary=.0022, seed=1, bend=3.0):
     """一层压一层的发束。way(点, 法线) 是每一点头发的走向，顺着同一个走向长出来的发束互相平行、不会打架；从 order 最小的地方（发际线、发旋）排起，后一束从前一束的梢头底下接着长，直到盖满 keep 为正的地方。
-    root 是发际线上那些束的根离壳多远，hook 是梢头多转多少（弧度），side(点) 是往哪边转，gap 是相邻两束隔几个半宽，tail 是梢头留几成压在下一束上面，over 是已经摆好的发束，cover 是它们从根起几成算盖住了（剩下的梢头被后面的压住）"""
+    root 是发际线上那些束的根离壳多远，hook 是梢头多转多少（弧度），side(点) 是往哪边转，gap 是相邻两束隔几个半宽，tail 是梢头留几成压在下一束上面，over 是已经摆好的发束，cover 是它们从根起几成算盖住了（剩下的梢头被后面的压住），bend 越小弯得越早（3 只弯梢头，1.5 是大波浪）"""
     r = np.random.default_rng(seed); p = spread(H, dots, seed); p = p[keep(p) > 0]; s = order(p) + r.uniform(0, .006, len(p)); free = np.ones(len(p), bool); out = []
     for P, W, _, _ in over: m = max(3, int(len(P) * cover)); free &= (np.linalg.norm(p[:, None] - P[None, :m], axis=2) / np.maximum(W[:m], .004)[None]).min(1) > .80
     def step(q, t, a): g = unit(grad(H, q[None])); d = way(q[None], g)[0]; g = g[0]; d = unit(d - g * (d @ g)); return onto(H, (q + t * (d * np.cos(a) + np.cross(g, d) * np.sin(a)))[None], 0, 2)[0]
@@ -213,7 +225,7 @@ def waves(H, way, keep, order, w, h, L, lift=(-.010, .002, .004), root=-.004, ho
             P.insert(0, u); q = u
         a = lift[0] if len(P) == 2 else root; P.append(p[i]); q = p[i]
         for j in range(seg):
-            q = step(q, l / seg, k * hook * ((j + .5) / seg) ** 3)
+            q = step(q, l / seg, k * hook * ((j + .5) / seg) ** bend)
             if keep(q[None])[0] < -.004: break
             P.append(q)
         P = np.array(P); free[i] = False
