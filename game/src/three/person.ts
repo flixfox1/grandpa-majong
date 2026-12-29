@@ -19,7 +19,7 @@ const frame = (x: THREE.Vector3, y: THREE.Vector3, out: THREE.Quaternion): THREE
 /** 手的去处：手腕位置（模型坐标，米，按右手写，左手自动镜像）、手掌朝向 */
 export interface Reach { at: readonly [number, number, number]; turn: readonly [number, number, number] }
 /** 手掌平放在牌桌边；伸出去打一张牌；举到脸旁边；侧身坐的时候举到胸前、手心朝旁边（右手的数值，左手自动对称） */
-export const ON_TABLE: Reach = { at: [-0.172, 0.792, 0.222], turn: [-2, -16, 0] }, TOSS: Reach = { at: [-0.10, 0.840, 0.290], turn: [14, -22, 0] }, BY_CHEEK: Reach = { at: [-0.215, 1.0, 0.135], turn: [-82, 0, 10] }, SIDEWAYS: Reach = { at: [-0.19, 0.94, 0.285], turn: [-82, 0, -46] };
+export const ON_TABLE: Reach = { at: [-0.150, 0.808, 0.218], turn: [-3, 14, 0] }, TOSS: Reach = { at: [-0.112, 0.845, 0.240], turn: [12, 6, 0] }, BY_CHEEK: Reach = { at: [-0.208, 0.908, 0.152], turn: [-80, 0, 12] }, SIDEWAYS: Reach = { at: [-0.165, 0.935, 0.215], turn: [-80, 0, -40] };
 interface Arm { side: 'L' | 'R'; to: Reach; k: Glide; want: number; at: THREE.Vector3; turn: THREE.Quaternion; fresh: boolean; rest: THREE.Quaternion[]; axis: [THREE.Quaternion, THREE.Quaternion]; len: [number, number] }
 
 /** 带惯性的跟随：起步和停下都是慢的，不会过头 */
@@ -118,12 +118,12 @@ export class Person {
     if (!at) { if ((this.spotLeft -= dt) <= 0) this.wander(); at = this.spot; }
     head.getWorldPosition(w); v.subVectors(at, w).applyQuaternion(chest.getWorldQuaternion(q).invert()); const far = v.length() || 1, yaw = Math.atan2(v.x, v.z), pitch = Math.asin(clamp(v.y / far, -1, 1));
     if (Math.abs(yaw - this.lastYaw) > 0.35 && Math.random() < 0.6) this.blink(); this.lastYaw = yaw;
-    const y = this.yaw.to(reach(yaw * 0.72, 48 * D), dt), p = this.pitch.to(reach(pitch * 0.62, 24 * D), dt);
+    const y = this.yaw.to(reach(yaw * 0.78, 48 * D), dt), p = this.pitch.to(reach(pitch * 0.62, 24 * D), dt);
     neck.quaternion.multiply(q.setFromEuler(e.set(-p * 0.35, y * 0.38, -y * 0.05))); head.quaternion.multiply(q.setFromEuler(e.set(-p * 0.65, y * 0.62, -y * 0.10))); neck.updateWorldMatrix(false, true);
     if ((this.jitLeft -= dt) <= 0) { this.jitLeft = rnd(0.5, 1.7); this.jit = [rnd(-0.7, 0.7) * D, rnd(-0.5, 0.5) * D]; }
     v.copy(at); head.worldToLocal(v).sub(w.addVectors(this.eyes[0].position, this.eyes[1].position).multiplyScalar(0.5)); const ey = Math.atan2(v.x, Math.max(v.z, 0.02)) + this.jit[0], ep = Math.atan2(v.y, Math.hypot(v.x, v.z)) + this.jit[1];
-    this.eyeYaw = damp(this.eyeYaw, ey, 26, dt); this.eyePitch = damp(this.eyePitch, ep, 26, dt); const up = reach(this.eyePitch, this.eyePitch > 0 ? 9 * D : 12 * D);
-    this.eyes.forEach((o, i) => { const out = i ? -this.eyeYaw : this.eyeYaw; o.rotation.set(-up, (i ? -1 : 1) * reach(out, out > 0 ? 17 * D : 14 * D), 0); });
+    this.eyeYaw = damp(this.eyeYaw, ey, 26, dt); this.eyePitch = damp(this.eyePitch, ep, 26, dt); const up = reach(this.eyePitch, this.eyePitch > 0 ? 7 * D : 9 * D);
+    this.eyes.forEach((o, i) => { const out = i ? -this.eyeYaw : this.eyeYaw; o.rotation.set(-up, (i ? -1 : 1) * reach(out, out > 0 ? 13 * D : 11 * D), 0); });
   }
 
   private wander(): void {
@@ -135,7 +135,7 @@ export class Person {
   private lids(dt: number): void {
     if (this.lively && this.blinkT < 0 && (this.blinkLeft -= dt) <= 0) this.blink();
     let k = 0; if (this.blinkT >= 0) { const t = this.blinkT += dt; k = t < 0.07 ? t / 0.07 : t < 0.11 ? 1 : t < 0.27 ? 1 - ((t - 0.11) / 0.16) ** 0.7 : 0; if (t >= 0.27) { this.blinkT = -1; this.again = !this.again && Math.random() < 0.14; this.blinkLeft = this.again ? 0.09 : rnd(1.6, 5.8); } }
-    const low = clamp(-this.eyePitch / (12 * D), 0, 1) * 0.30; this.lid = low + (1 - low) * k;
+    const low = clamp(-this.eyePitch / (9 * D), 0, 1) * 0.30; this.lid = low + (1 - low) * k;
   }
 
   /** 嘴和眉：说话时嘴形让位给一张一合，笑意收住一半 */

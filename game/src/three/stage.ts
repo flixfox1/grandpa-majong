@@ -167,14 +167,14 @@ export class Stage {
   private menuPose(): CamPose {
     const a = this.w / this.h, back = Math.max(0, 1.5 - a) * 40;
     const p = new THREE.Vector3(0, FLOOR_Y + 1.62 * M, 3.05 * M + back);
-    return { p, look: p.clone().add(new THREE.Vector3(0, -Math.sin(0.1), -Math.cos(0.1)).multiplyScalar(100)), fov: 41, sx: -0.143, sy: 0 };
+    return { p, look: p.clone().add(new THREE.Vector3(0, -Math.sin(0.1), -Math.cos(0.1)).multiplyScalar(100)), fov: 41, sx: -0.15, sy: 0 };
   }
 
   /** 对局时三位牌友露脸的位置：两边的人贴着桌子的斜边，对面的人刚好高出桌沿 */
   private seatSpots(B: CamPose): void {
     const c = this.probe, W = this.w, H = this.h, rem = this.rem, at = (x: number, z: number) => { const q = new THREE.Vector3(x * TABLE_HALF, 0.45, z * TABLE_HALF).project(c); return { x: (q.x * 0.5 + 0.5) * W, y: (-q.y * 0.5 + 0.5) * H }; };
-    c.position.copy(B.p); c.lookAt(B.look); c.fov = B.fov; viewOf(c, W, H, B.sx, B.sy); c.updateMatrixWorld(); const far = at(-1, -1), near = at(-1, 1), y = far.y + 7.4 * rem, edge = far.x + ((near.x - far.x) * (y - far.y)) / (near.y - far.y), x = Math.min(edge * 0.5, 13 * rem);
-    const s = this.people.seats; s[3].spot = { x, y, px: 42 * rem }; s[1].spot = { x: W - x, y, px: 42 * rem }; s[2].spot = { x: W / 2, y: far.y - 8.6 * rem, px: 31 * rem }; this.people.star.spot = { x: 0.357 * W, y: H * 0.545, px: 65 * rem };
+    c.position.copy(B.p); c.lookAt(B.look); c.fov = B.fov; viewOf(c, W, H, B.sx, B.sy); c.updateMatrixWorld(); const far = at(-1, -1), near = at(-1, 1), y = far.y + 6.2 * rem, edge = far.x + ((near.x - far.x) * (y - far.y)) / (near.y - far.y), x = Math.min(edge * 0.43, 13 * rem);
+    const s = this.people.seats; s[3].spot = { x, y, px: 37 * rem }; s[1].spot = { x: W - x, y, px: 37 * rem }; s[2].spot = { x: W / 2, y: far.y - 8.2 * rem, px: 29.5 * rem }; this.people.star.spot = { x: 0.357 * W, y: H * 0.486, px: 56 * rem };
   }
   /** 界面的基本单位（和网页的 rem 一致），人物大小跟着它走 */
   get rem(): number { return 10 * Math.min(2, Math.max(0.5, Math.min(this.w / 1440, this.h / 960))); }

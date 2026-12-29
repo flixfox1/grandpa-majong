@@ -1,6 +1,8 @@
-"""把建好的网格写成一个 GLB：同一副骨架，衣服和长发按权重跟着骨头走，头、手、眼镜直接挂在骨头上。"""
+"""把建好的网格写成一个 GLB：同一副骨架，衣服和长发按权重跟着骨头走，头、手、眼镜直接挂在骨头上。
+进来的都是设计坐标，在这里放大成米（见 figure.py 的 world）。"""
 import json, struct
 import numpy as np
+from figure import K, world
 
 S = 1.5  # 坐标按 ±1.5 米量化成 16 位整数
 PARENT = {'root': None, 'spine': 'root', 'chest': 'spine', 'neck': 'chest', 'head': 'neck', 'armR': 'chest', 'foreR': 'armR', 'handR': 'foreR', 'armL': 'chest', 'foreL': 'armL', 'handL': 'foreL'}
@@ -12,17 +14,26 @@ def lin(c):
     c = np.asarray(c, float); return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 
+hexc = lambda h: np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)]) / 255
+
+
+def dye(h, k=.42):
+    """画面上想看到 h 这个颜色，材质该填什么：色调映射会把暗部压深一点，这里先补回来"""
+    c = lin(hexc(h)); m = c.min(); x = np.sqrt(m / 6.25); c = c + (x - 6.25 * x * x if m < .04 else .04) * k; return np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055)
+
+
 class Glb:
     def __init__(self, joints, extras, more=()):
         """more 是额外的骨头 [(名字, 父骨头, 位置)…]"""
-        self.bin = bytearray(); self.views, self.acc, self.meshes, self.mats, self.images, self.tex = [], [], [], [], [], []; self.at = {**joints, **{n: p for n, _, p in more}}; self.parent = {**PARENT, **{n: q for n, q, _ in more}}; self.order = list(self.parent); self.nodes = []
+        self.bin = bytearray(); self.views, self.acc, self.meshes, self.mats, self.images, self.tex = [], [], [], [], [], []; self.at = {n: world(p) for n, p in [*joints.items(), *((n, p) for n, _, p in more)]}; self.parent = {**PARENT, **{n: q for n, q, _ in more}}; self.order = list(self.parent); self.nodes = []
         for n in self.order:
             pa = self.parent[n]; self.nodes.append({'name': n, 'translation': [round(float(x), 5) for x in np.asarray(self.at[n]) - (np.asarray(self.at[pa]) if pa else 0)], 'children': []})
         for i, n in enumerate(self.order):
             if self.parent[n]: self.nodes[self.order.index(self.parent[n])]['children'].append(i)
         ibm = np.zeros((len(self.order), 16), np.float32)
         for i, n in enumerate(self.order): m = np.diag([S, S, S, 1.0]); m[:3, 3] = -np.asarray(self.at[n]); ibm[i] = m.T.ravel()
-        self.skin = {'joints': list(range(len(self.order))), 'skeleton': 0, 'inverseBindMatrices': self.accessor(ibm, 5126, 'MAT4')}; self.extras = extras; self.top = [0]
+        self.skin = {'joints': list(range(len(self.order))), 'skeleton': 0, 'inverseBindMatrices': self.accessor(ibm, 5126, 'MAT4')}; self.top = [0]; R = lambda p: [round(float(x), 5) for x in p]
+        self.extras = {**extras, 'balls': [[b, *R(world(c)), round(r * K, 5)] for b, c, r in extras['balls']], 'springs': [{**c, 'end': R(world(c['end'])), 'r': round(c['r'] * K, 5)} for c in extras['springs']]}
 
     def view(self, raw, stride=None, target=None):
         while len(self.bin) % 4: self.bin.append(0)
@@ -51,8 +62,9 @@ class Glb:
         self.mats.append(m); return len(self.mats) - 1
 
     def add(self, name, mat, v, f, n, rgb, uv=None, bone=None, w=None, twin=None, morph=None, at=None):
-        """rgb 是线性颜色（N×3，带透明度就 N×4），按 16 位存，暗部不起色带。bone 给骨头名就整块挂上去，否则 w 是 (N, 骨头数) 的权重；twin 再在另一根骨头上左右镜像放一份。
+        """rgb 是线性颜色（N×3，带透明度就 N×4），按 16 位存，暗部不起色带。bone 给骨头名就整块挂上去，否则 w 是 (N, 骨头数) 的权重；twin 再在另一根骨头上左右镜像放一份，这时 v 的原点就是骨头。
         morph 是 [(名字, 位置增量, 法线增量)…]；at 给了就把网格自己的原点放在那里（眼球绕着它转）"""
+        v = v * K if twin or at is not None else world(v); morph = [(k, dp * K, dn) for k, dp, dn in morph] if morph else None; at = None if at is None else world(at)
         c = np.round(np.clip(rgb, 0, 1) * 65535).astype(np.uint16); A = {'POSITION': self.accessor(np.round(v / S * 32767).astype(np.int16), 5122, 'VEC3', True, 1, 34962, True), 'NORMAL': self.accessor(np.round(n * 127).astype(np.int8), 5120, 'VEC3', True, 1, 34962), 'COLOR_0': self.accessor(c, 5123, 'VEC4' if c.shape[1] == 4 else 'VEC3', True, 0 if c.shape[1] == 4 else 1, 34962)}
         if uv is not None: A['TEXCOORD_0'] = self.accessor(np.round(np.clip(uv, 0, 1) * 65535).astype(np.uint16), 5123, 'VEC2', True, 0, 34962)
         if bone is None:

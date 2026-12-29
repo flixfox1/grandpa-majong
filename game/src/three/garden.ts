@@ -7,6 +7,10 @@ import { SKY_GLSL, applySky, makeSkyDome, makeSkyUniforms, type SkyUniforms } fr
 /** 1 米 = 31 个牌宽单位；桌面离地 0.75 米 */
 export const M = 31;
 export const FLOOR_Y = -0.755 * M;
+/** 三位牌友的座位：1 在右、2 在对面、3 在左。离桌心多远（米）、朝向；turn 是主菜单里往镜头这边侧过来多少 */
+export const SEAT: Record<1 | 2 | 3, { x: number; z: number; yaw: number; turn: number }> = { 1: { x: 0.71, z: -0.03, yaw: -Math.PI / 2, turn: 0.32 }, 2: { x: 0, z: -0.74, yaw: 0, turn: 0 }, 3: { x: -0.71, z: -0.03, yaw: Math.PI / 2, turn: -0.32 } };
+/** 椅子多高、往后让开多少（米）。公仔腿短，坐在厚坐垫的前沿，小腿才垂得下来 */
+export const CHAIR = { high: 1.02, z: -0.095 };
 
 let seed = 20260718;
 const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
@@ -419,8 +423,8 @@ export class Garden {
   private buildFurniture(a: Assets): void {
     // 椅子、牌友和牌桌都在别的场景里绘制，这里只放看不见的替身，负责在地上留下影子
     const none = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), ghost = (o: THREE.Object3D): void => o.traverse((x) => { const m = x as THREE.Mesh; if (m.isMesh) { m.material = none; m.castShadow = true; m.receiveShadow = false; } });
-    const chair = a.models.chinese_armchair.clone(), b = new THREE.Box3().setFromObject(chair); ghost(chair); chair.scale.setScalar(1.12 / b.max.y); const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.34, 4, 10)), head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8)), board = new THREE.Mesh(new THREE.BoxGeometry(0.91, 0.08, 0.91)); body.position.y = 0.72; head.position.y = 1.17; board.position.y = 0.72; ghost(body); ghost(head); ghost(board); this.root.add(board);
-    for (const [x, z, r] of [[0.75, 0, -Math.PI / 2 - 0.3], [-0.75, 0, Math.PI / 2 + 0.3], [0, -0.77, 0]]) { const c = new THREE.Group(); c.add(chair.clone(), body.clone(), head.clone()); c.position.set(x, 0, z); c.rotation.y = r; this.root.add(c); }
+    const chair = a.models.chinese_armchair.clone(), b = new THREE.Box3().setFromObject(chair); ghost(chair); chair.scale.setScalar(CHAIR.high / b.max.y); const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.24, 4, 10)), head = new THREE.Mesh(new THREE.SphereGeometry(0.235, 12, 8)), board = new THREE.Mesh(new THREE.BoxGeometry(0.91, 0.08, 0.91)); body.position.y = 0.72; head.position.y = 1.2; chair.position.z = CHAIR.z; board.position.y = 0.72; ghost(body); ghost(head); ghost(board); this.root.add(board);
+    for (const s of Object.values(SEAT)) { const c = new THREE.Group(); c.add(chair.clone(), body.clone(), head.clone()); c.position.set(s.x, 0, s.z); c.rotation.y = s.yaw + s.turn; this.root.add(c); }
     const t = a.models.chinese_tea_table.clone(); t.position.set(2.5, 0, -1.25); this.root.add(t);
     const vb = new THREE.Box3().setFromObject(a.models.antique_ceramic_vase_01), v = a.models.antique_ceramic_vase_01.clone(), vk = 0.34 / vb.max.y; v.scale.setScalar(vk); v.position.set(2.5, 0.5, -1.25); this.root.add(v);
     const sc = a.models.chinese_screen_panels.clone(); sc.position.set(-3.6, 0, -0.6); sc.rotation.y = 0.95; sc.scale.setScalar(1.1); this.root.add(sc);

@@ -1,82 +1,110 @@
-"""人物的身体：头、五官的起伏、躯干、手臂、手、腿，以及每个点跟着哪根骨头走。
-坐姿，脸朝 +z，人的右手在 −x。椅面高 0.46 米，和游戏里的圈椅对得上。"""
+"""人物的身体：头、躯干、手臂、腿脚、手，以及每个点跟着哪根骨头走。
+设计坐标：原点在两眼正中，x 朝人的左手边，y 朝上，z 朝前；0.001 就是设计稿上的 1 像素，全身 655 像素高，头连头发占 290。
+高度用 Y(第几行像素) 写，和设计稿一一对得上。写进模型时才放大 K 倍、挪到 HC，变成米；椅子连坐垫高 0.54 米。"""
 import numpy as np
-from sdf import V3, add, ball, both, bump, cut, egg, ring, rise, rod, rot, slab, unit
+from sdf import V3, add, ball, both, bump, bun, cut, egg, loft, rise, rod, rot, slab, unit
 
-HC, K = V3(0, 1.158, 0.004), 1.2  # 头的中心；头按 K 倍放大，做成公仔的比例
-rel = lambda p: (p - HC) / K
+HC, K = V3(0, 1.172, 0), 1.7
+Y = lambda row: (181 - np.asarray(row, float)) / 1000
 mir = lambda p: np.column_stack([np.abs(p[:, 0]), p[:, 1], p[:, 2]])
+right = lambda p: np.column_stack([-np.abs(p[:, 0]), p[:, 1], p[:, 2]])
+world = lambda q: HC + K * np.asarray(q, float)
 
 
 class Figure:
-    """sh 肩宽 / girth 胖瘦 / belly 肚子 / bust 胸 / neck 脖子粗细；wide cheek jaw chin long 是脸型"""
-    def __init__(s, sh=1.0, girth=1.0, belly=1.0, bust=0.0, neck=1.0, wide=1.0, cheek=1.0, jaw=1.0, chin=1.0, long=1.0, jowl=0.0, nose=1.0, ear=1.0, dbl=0.0, brow=0.0):
-        s.__dict__.update({k: v for k, v in locals().items() if k != 's'}); S = V3(-0.146 * sh, 0.925, -0.045); E = S + 0.192 * unit([-0.50, -0.82, 0.14]); W = E + 0.172 * unit([0.06, -0.33, 0.94]); s.S, s.E, s.W = S, E, W; m = V3(-1, 1, 1)
-        s.joints = {'root': V3(0, 0.52, -0.03), 'spine': V3(0, 0.66, -0.045), 'chest': V3(0, 0.82, -0.05), 'neck': V3(0, 0.965, -0.045), 'head': V3(0, 1.035, -0.025), 'armR': S, 'foreR': E, 'handR': W, 'armL': S * m, 'foreL': E * m, 'handL': W * m}
+    """脸：w 脸最宽处的半宽，at 最宽在第几行，chin 下巴在第几行，sq 腮帮子方不方，chw 下巴多宽；侧面的前沿：fore 额头、jaw 脸中段、tip 鼻尖、lipz 上唇、chz 下巴；
+    nose 鼻子大小，nos mou 鼻头和嘴在第几行，bag 眼袋，jowl 腮边的肉，ear 耳朵大小，ey 耳朵中心在第几行。
+    身体：rows 是衣服最外层的轮廓 [(第几行, 半宽, 前沿, 后沿)…]，armw legw 手臂、裤腿的粗细，crotch 裤裆在第几行，dome 光头：头顶鼓得圆一些（几成），flap 耳朵往外张开几度，stand 站着（只用来和设计稿对照）"""
+    def __init__(s, w=.107, at=233, chin=303, sq=2.0, chw=.050, fore=.136, jaw=.136, tip=.157, lipz=.150, chz=.137, nose=1.0, nos=212, mou=250, bag=0.0, jowl=0.0, ear=1.0, ey=224, rows=None, stand=False, armw=1.0, legw=1.0, crotch=532, dome=0.0, flap=39):
+        s.__dict__.update({k: v for k, v in locals().items() if k != 's'}); rows = rows or [(318, .060, .070, -.040), (340, .076, .092, -.040), (380, .080, .114, -.042), (420, .086, .121, -.050), (460, .096, .122, -.058), (500, .106, .120, -.064), (540, .104, .112, -.066)]; a, b = rows[0], rows[1]; s.rows = [(308, a[1] * .82, a[2] * .74, a[3] * .92), *rows]                                # 领口那一圈往脖子收
+        S = V3(-.077, Y(350), .012); up, low = .073, .069
+        if stand: E = S + up * unit([-.62, -.78, .02]); W = E + low * unit([-.54, -.84, .06]); s.side = V3(0, 0, 1), V3(0, 0, 1)
+        else: E = S + up * unit([-.42, -.86, .30]); W = E + low * unit([.28, -.02, .95]); s.side = V3(.3, 0, 1), V3(1, 0, 0)
+        s.S, s.E, s.W = S, E, W; m = V3(-1, 1, 1); d = unit(W - E); t = unit(V3(.80, 0, 1) - d * (V3(.80, 0, 1) @ d)); s.turn = np.column_stack([t, np.cross(d, t), d]) if stand else np.eye(3); s.joints = {'root': V3(0, Y(535), .03), 'spine': V3(0, Y(470), .028), 'chest': V3(0, Y(395), .022), 'neck': V3(0, Y(318), .008), 'head': V3(0, Y(292), .006), 'armR': S, 'foreR': E, 'handR': W, 'armL': S * m, 'foreL': E * m, 'handL': W * m}
 
     # —— 头 ——
     def skull(s, p):
-        """光滑的头形，不带耳鼻，头发贴着它长"""
-        return s._skull(mir(rel(p))) * K
-
-    def _skull(s, q):
-        w, L = s.wide, s.long; d = egg(q, (0, 0.036, -0.012), (0.126 * w, 0.112, 0.122)); d = add(d, egg(q, (0, -0.026 * L, 0.024), (0.116 * w, 0.090 * L, 0.090)), 0.05); d = add(d, egg(q, (0, -0.074 * L, 0.028), (0.096 * s.jaw, 0.064, 0.074)), 0.05)
-        d = add(d, egg(q, (0.056 * w, -0.048 * L, 0.064), np.array((0.044, 0.037, 0.036)) * s.cheek), 0.045); d = add(d, egg(q, (0, -0.114 * L, 0.066), np.array((0.036, 0.026, 0.028)) * s.chin), 0.045)
-        if s.jowl: d = add(d, ball(q, (0.070 * s.jaw, -0.092 * L, 0.034), 0.036 * s.jowl), 0.045)
-        if s.dbl: d = add(d, egg(q, (0, -0.124 * L, 0.026), np.array((0.062, 0.026, 0.046)) * s.dbl), 0.035)
-        return d
+        """光滑的头形，不带五官和耳朵：宽宽的团子脸，下巴前面圆、底下平"""
+        q = mir(p); y, c = Y(s.at), Y(s.chin); d = bun(q, (0, y, .012), s.w, min(.172, .124 - y), y - c + .002, s.jaw - .012, .092, 2.35, s.sq); d = add(d, egg(q, (0, .012, -.018), (.092, .122, .092)), .030); d = add(d, egg(q, (0, .022, .062), (.074, .066, s.fore - .063)), .034)
+        if s.dome: d = add(d, egg(q, (0, .012, .002), V3(.1125, .110 * s.dome, .122)), .034)
+        return add(d, egg(q, (0, c + .0275, s.chz - .048), (s.chw, .0260, .0475)), .026)
 
     def head(s, p, ears=True):
         """ears=False 时不带耳朵：从头的中心往外看，每个方向只穿过表面一次，好在上面铺网格"""
-        q = mir(rel(p)); d = s._skull(q); L = s.long; n = s.nose
-        d = add(d, egg(q, (0.030, 0.034, 0.098), (0.040, 0.013, 0.014 + s.brow)), 0.03)                             # 眉骨
-        d = cut(d, egg(q, (0.047, 0.004, 0.139), (0.033, 0.023, 0.024)), 0.020); d = add(d, egg(q, (0.048, 0.000, 0.094), (0.030, 0.020, 0.0215)), 0.012)   # 眼窝、眼皮
-        d = add(d, rod(q, (0, 0.016, 0.106), (0, -0.030 * L, 0.124), 0.0065 * n, 0.0095 * n), 0.020); d = add(d, egg(q, (0, -0.036 * L, 0.1265), np.array((0.0150, 0.0125, 0.0130)) * n), 0.012); d = add(d, egg(q, (0.0155 * n, -0.0405 * L, 0.1165), np.array((0.0090, 0.0085, 0.0100)) * n), 0.008)
-        d = add(d, egg(q, (0, -0.078 * L, 0.090), (0.040, 0.024, 0.021)), 0.026); d = cut(d, egg(q, (0, -0.1005 * L, 0.121), (0.026, 0.0065, 0.010)), 0.016)      # 嘴、下唇窝
-        d = add(d, rod(q, (0, -0.040, -0.030), (0, -0.150, -0.036), 0.052 * s.neck, 0.047 * s.neck), 0.050)                                          # 后颈，和脖子接上
-        if not ears: return d * K
-        e = q - V3(0.126 * s.wide, -0.004, -0.012); R = rot((0, 1, 0), -24) @ rot((0, 0, 1), -8); z = s.ear                                         # 耳朵
-        a = egg(e, (0.006, 0.004, 0), np.array((0.011, 0.033, 0.021)) * z, R); a = add(a, egg(e, (0.002, -0.022 * z, 0.004), np.array((0.009, 0.014, 0.011)) * z), 0.010); a = cut(a, egg(e, (0.0175, 0.005, 0.003), np.array((0.010, 0.021, 0.0125)) * z, R), 0.006); return add(d, a, 0.007) * K
+        q = mir(p); d = s.skull(p); n = s.nose; c, m = Y(s.chin), Y(s.mou)
+        d = add(d, egg(q, (.064, c + .072, .096), (.040, .036, .036)), .040)                                          # 脸蛋
+        d = cut(d, egg(q, (.044, .000, .1535), (.034, .024, .0165)), .020)                                             # 眼窝，浅浅的
+        if s.bag: d = add(d, egg(q, (.049, -.0205, .1165), (.021, .0060, .0115 + .003 * s.bag)), .010)
+        if s.jowl: d = add(d, egg(q, (.050, c + .040, .098), V3(.026, .024, .026) * (.6 + .4 * s.jowl)), .024)
+        d = add(d, egg(q, (0, m + .0095, s.lipz - .0255), (.036, .0175, .0255)), .018); d = add(d, egg(q, (0, m - .0165, s.lipz - .0305), (.032, .0130, .0230)), .018)       # 嘴这一片圆圆地鼓出来：上唇在前，下唇收一点
+        y, t = Y(s.nos), s.tip; d = add(d, egg(q, (0, y + .009, t - .0330), V3(.0130, .0165, .0165) * n), .018); d = add(d, egg(q, (0, y + .0005, t - .0185 * n), V3(.0182, .0142, .0185) * n), .006); d = add(d, egg(q, (.0168 * n, y - .0030, t - .0240), V3(.0092, .0094, .0125) * n), .005); d = cut(d, egg(q, (.0105 * n, y - .0130 * n, t - .0190), V3(.0046, .0032, .0050) * n), .004)          # 圆圆的蒜头鼻
+        d = add(d, rod(q, (0, Y(286), .012), (0, Y(330), .018), .0435, .045), .020)                                      # 脖子
+        return add(d, s.ears(q), .005) if ears else d
+
+    def ears(s, q):
+        """耳朵：从脸侧往后往外张开，外圈一道圆边，中间一个浅碗，下面厚厚的耳垂"""
+        z = s.ear; a = np.radians(s.flap); D = V3(np.sin(a), 0, -np.cos(a)); N = V3(np.cos(a), 0, np.sin(a)); U = V3(0, 1, 0); R = np.column_stack([D, U, N]) @ rot((0, 0, 1), 8); c = V3(s.w + .0125, Y(s.ey), .000); e = (q - c) @ R / z
+        d = egg(e, (0, .003, 0), (.0345, .0365, .0130)); d = add(d, egg(e, (-.006, -.0215, .001), (.0240, .0185, .0115)), .012); d = cut(d, egg(e, (-.0040, .0070, .0150), (.0225, .0245, .0130)), .006); d = cut(d, egg(e, (-.0105, .0020, .0130), (.0135, .0155, .0110)), .008)
+        return add(d, egg(e, (-.0265, -.0050, .0040), (.0070, .0105, .0080)), .006) * z
+
+    def bowl(s, p):
+        """耳朵里面那个浅碗，0–1：颜色画深一点才有层次"""
+        q = mir(p); z = s.ear; a = np.radians(s.flap); R = np.column_stack([V3(np.sin(a), 0, -np.cos(a)), V3(0, 1, 0), V3(np.cos(a), 0, np.sin(a))]) @ rot((0, 0, 1), 8); e = (q - V3(s.w + .0125, Y(s.ey), .000)) @ R / z; return rise(-np.minimum(egg(e, (-.0040, .0070, .0110), (.0225, .0245, .0130)), egg(e, (-.0105, .0020, .0100), (.0135, .0155, .0110))), -.0015, .0035) * rise(e[:, 2], -.002, .002)
 
     # —— 躯干与手臂 ——
-    def torso(s, p, t=0.0):
-        q = mir(p); g = s.girth; d = egg(q, (0, 0.845, -0.050), (0.142 * s.sh * (0.7 + 0.3 * g), 0.150, 0.098 * g)); d = add(d, egg(q, (0, 0.675, -0.030), (0.138 * g, 0.140, 0.104 * g * s.belly)), 0.06); d = add(d, egg(q, (0, 0.560, -0.035), (0.166 * g, 0.105, 0.125 * g)), 0.05)
-        d = add(d, rod(q, (0, 0.950, -0.052), (0.122 * s.sh, 0.928, -0.048), 0.052, 0.048), 0.05)
-        if s.bust: d = add(d, egg(q, (0.052, 0.828, 0.028 * g), np.array((0.056, 0.052, 0.044)) * s.bust, rot((0, 1, 0), 14)), 0.04)
-        return d - t
+    def torso(s, p, t=0.0, rows=None):
+        """上身，往外厚 t：肩是圆的，往下慢慢放宽，像个小钟"""
+        q = mir(p); R = [(Y(r[0]), r[1], r[2], r[3]) for r in rows or s.rows]; d = loft(q, R, 2.25) - t; d = both(d, q[:, 1] - Y(309) - t, .010); return add(d, rod(q, (0, Y(337), .010), (.054, Y(343), .012), .0235 + t, .0235 + t), .026)
 
-    def neckline(s, p, t=0.0): return rod(p, (0, 0.935, -0.048), (0, 1.080, -0.014), 0.056 * s.neck + t, 0.053 * s.neck + t)
+    def neckline(s, p, t=0.0): return rod(p, (0, Y(286), .012), (0, Y(352), .021), .0435 + t, .046 + t)
 
-    def arm(s, p, t=0.0, end=1.0, u=0.0, puff=0.0):
-        """一对手臂；end 是袖长（1 到手肘，2 到手腕），u 让袖口放宽"""
-        q = p * V3(1, 1, 1); q[:, 0] = -np.abs(q[:, 0]); S, E, W = s.S, s.E, s.W; g = 0.6 + 0.4 * s.girth; a = min(end, 1.0); d = rod(q, S, S + (E - S) * a, 0.050 * g + t, (0.050 - 0.008 * a) * g + t + (u if end <= 1 else 0))
-        if puff: d = add(d, egg(q, S + (E - S) * 0.42 + V3(-0.012, 0.012, 0), V3(0.070, 0.085, 0.066) * puff, rot((0, 0, 1), -30)), 0.03)
-        if end > 1: d = add(d, rod(q, E, E + (W - E) * (end - 1), 0.042 * g + t, (0.042 - 0.0155 * (end - 1)) * g + t + u), 0.022)
-        return d
+    def chest(s, p, inset=.0065):
+        """脖子和领口里露出来的一片胸口；inset 是比衣服缩进去多少"""
+        y = p[:, 1]; return both(add(s.neckline(p), both(s.torso(p, -inset), Y(385) - y, .006), .018), np.minimum(s.torso(p, -.0045), Y(316) - y), .003)
 
-    def body(s, p, t=0.0, end=2.0): return add(s.torso(p, t), s.arm(p, t, end), 0.030)
+    def arm(s, p, t=0.0, end=1.0, cuff=0.0, puff=0.0):
+        """一对手臂，扁圆的；t 是衣服厚度，end 是袖长（1 到手肘，2 到手腕），cuff 让袖口放宽，puff 是泡泡袖"""
+        q = right(p); S, E, W = s.S, s.E, s.W; g = s.armw; a = min(end, 1.0)
+        def limb(a, b, ra, rb, side, k): e = unit(b - a); n = unit(side - e * (side @ e)); v = q - np.outer((q - a) @ n, n) * (1 - 1 / k); return rod(v, a, b, ra, rb)
+        d = limb(S, S + (E - S) * a, .0225 * g + t, (.0225 + .0020 * a) * g + t + (cuff if end <= 1 else 0), s.side[0], 1.12)
+        if puff: d = add(d, egg(q, S + (E - S) * .52, V3(.044, .050, .046) * puff, np.column_stack([unit(np.cross(E - S, V3(0, 0, 1))), unit(E - S), unit(np.cross(np.cross(E - S, V3(0, 0, 1)), E - S))])), .012)
+        return add(d, limb(E, E + (W - E) * (end - 1), .0245 * g + t, (.0245 - .0030 * (end - 1)) * g + t + cuff, s.side[1], 1.26), .018) if end > 1 else d
 
-    def legs(s, p, t=0.0, flare=0.0):
-        q = mir(p); g = 0.55 + 0.45 * s.girth; d = rod(q, (0.075, 0.555, -0.02), (0.088, 0.548, 0.285), 0.088 * g + t, 0.070 * g + t); d = add(d, egg(q, (0, 0.562, -0.034), (0.166 * s.girth, 0.105, 0.125 * s.girth)) - t, 0.03); return add(d, rod(q, (0.088, 0.540, 0.290), (0.090, 0.110, 0.262), 0.066 * g + t, 0.047 * g + t + flare), 0.03)
+    def along(s, at):
+        """手臂上的一处：at 从 0（肩）到 1（肘）到 2（腕）。返回 (位置, 朝手的方向)"""
+        a, b, t = (s.S, s.E, at) if at <= 1 else (s.E, s.W, at - 1); return a + (b - a) * t, unit(b - a)
 
-    def skirt(s, p, t=0.0):
-        q = mir(p); d = egg(q, (0, 0.555, -0.03), (0.185 * s.girth, 0.095, 0.150)); d = add(d, slab(q, (0, 0.552, 0.150), (0.165, 0.074, 0.170), 0.068), 0.05); return add(d, slab(q * np.column_stack([1 / (1 + 0.35 * np.clip(0.5 - q[:, 1], 0, 1)), np.ones((len(q), 2))]), (0, 0.375, 0.292), (0.158, 0.205, 0.062), 0.050), 0.05) - t
+    def legs(s, p, t=0.0, flare=0.0, end=1.0):
+        """裤子：坐着时大腿往前、小腿垂下来；end 是裤脚到哪里（1 是脚踝），flare 让裤脚放宽"""
+        q = mir(p); g = s.legw
+        if s.stand:
+            low = Y(630) + (1 - end) * .10; y = q[:, 1]; m = min(.1075, np.interp(505, [r[0] for r in s.rows], [r[1] for r in s.rows]) - .0045) + t; h = .0562 + .0500 * g + t + flare; k = (1 + g) / 2; d = loft(q, [(Y(480), m - .010, .092, -.046), (Y(510), m, .098 + t, -.049 - t), (Y(565), m + (h - m) * .5, .096 * k + t, -.044 * k - t), (Y(630), h, .088 * g + t + flare, -.036 * g - t - flare)], 2.5)
+            slit = np.maximum(q[:, 0] - np.interp(y, [Y(632), Y(s.crotch)], [.0125 - flare, .0]), y - Y(s.crotch)); return both(both(cut(d, slit, .018), low - y, .005), y - Y(497), .006)          # 两条裤腿是一整块，中间开一道上尖下宽的缝
+        r = .050 * g + t; d = rod(q, (.049, Y(505), .010), (.054, Y(503), .112), r, r * .97); m, b = (np.interp(500, [k[0] for k in s.rows], [k[j] for k in s.rows]) for j in (1, 3)); d = add(d, egg(q, (0, Y(505), .008), (min(.102 * g, m - .003) + t, .048, min(.076 * g, .001 - b) + t)), .024); d = add(d, rod(q, (0, Y(496), .015), (0, Y(496), .082), .036 + t, .030 + t), .022); a, L = V3(.054, Y(503), .116), .112 * end; n = unit(V3(.02, -1, .12)); d = add(d, rod(q, a, a + n * L, r * .96, r * .92 + flare), .016); return both(d, (q - a - n * L) @ n, .005)
 
-    def shoes(s, p): q = mir(p); d = egg(q, (0.092, 0.034, 0.318), (0.044, 0.040, 0.080)); d = add(d, rod(q, (0.090, 0.050, 0.262), (0.090, 0.095, 0.262), 0.042, 0.040), 0.025); return both(d, 0.002 - q[:, 1], 0.012)
+    def foot(s, p):
+        """鞋的坐标：脚跟在 z=−.066、鞋底在 y=0、鞋尖在 z=+.094"""
+        o, a = s.ankle(); return (mir(p) - o) @ a
+
+    def ankle(s): return V3(.0565, Y(673), .035) if s.stand else V3(.0575, Y(661), .112), rot((0, 1, 0), 5) @ rot((1, 0, 0), 0 if s.stand else 7)
 
     # —— 骨骼权重 ——
-    def weights(s, p):
-        """顺序：root spine chest neck head armR foreR handR armL foreL handL"""
-        y = p[:, 1]; w = np.zeros((len(p), 11)); a, b, c, d = rise(y, 0.56, 0.70), rise(y, 0.72, 0.86), rise(y, 0.965, 1.00), rise(y, 1.02, 1.06); T = np.column_stack([1 - a, a * (1 - b), a * b * (1 - c), a * b * c * (1 - d), a * b * c * d]); q = p.copy(); q[:, 0] = -np.abs(q[:, 0]); S, E, W = s.S, s.E, s.W
-        da = np.minimum(rod(q, S, E, 0.044), rod(q, E, W, 0.034)); k = rise(s.torso(p) - da, -0.012, 0.040) * rise(-((q - S) @ unit(V3(1, 0.25, 0))), -0.030, 0.045); n = unit(unit(E - S) + unit(W - E)); f = rise((q - E) @ n, -0.030, 0.030); h = rise((q - W) @ unit(W - E), -0.022, 0.012); A = np.column_stack([1 - f, f * (1 - h), f * h]) * k[:, None]
+    def weights(s, p, limb=False):
+        """顺序：root spine chest neck head armR foreR handR armL foreL handL。limb 表示这一块是手臂或袖子：过了肩头就只跟手臂走；别的块（衣身）只在肩头跟着动一点。小臂贴着肚子，不分开的话一抬手就会互相拉扯"""
+        y = p[:, 1]; w = np.zeros((len(p), 11)); a, b, c, d = rise(y, Y(520), Y(440)), rise(y, Y(430), Y(365)), rise(y, Y(332), Y(314)), rise(y, Y(312), Y(296)); T = np.column_stack([1 - a, a * (1 - b), a * b * (1 - c), a * b * c * (1 - d), a * b * c * d]); q = right(p); S, E, W = s.S, s.E, s.W
+        da = np.minimum(rod(q, S, E, .026), rod(q, E, W, .022)); k = rise(s.torso(p) - da, -.006, .026) * rise(-((q - S) @ unit(V3(1, .25, 0))), -.018, .026); a_, b_ = (np.clip((q - A) @ (B - A) / ((B - A) @ (B - A)), 0, 1) for A, B in ((S, E), (E, W))); t = np.where(np.linalg.norm(q - S - a_[:, None] * (E - S), axis=1) < np.linalg.norm(q - E - b_[:, None] * (W - E), axis=1), a_, 1 + b_); k = np.maximum(k, rise(t, .25, .75) * rise(.040 - da, 0, .012)) if limb else k * (1 - rise(t, .50, 1.0)); n = unit(unit(E - S) + unit(W - E)); f = rise((q - E) @ n, -.017, .017); h = rise((q - W) @ unit(W - E), -.013, .007); A = np.column_stack([1 - f, f * (1 - h), f * h]) * k[:, None]
         w[:, :5] = T * (1 - k[:, None]); R = p[:, 0] < 0; w[R, 5:8] = A[R]; w[~R, 8:11] = A[~R]; return w
 
     # —— 右手，手腕在原点，手指朝 +z，掌心朝下 ——
     def hand(s, p, v=False):
-        g = 0.85 + 0.15 * s.girth; d = slab(p, (0, -0.002, 0.034), np.array((0.0275, 0.0135, 0.030)) * g, 0.0128); d = add(d, rod(p, (0, 0, -0.016), (0, -0.001, 0.014), 0.0262 * (0.6 + 0.4 * s.girth), 0.0220 * g), 0.018)          # 手腕和前臂一样粗，弯起来看不出接缝
-        for i, (x, L, r, a) in enumerate(((0.0200, 0.040, 0.0088, 9), (0.0068, 0.045, 0.0090, 2), (-0.0065, 0.042, 0.0086, -5), (-0.0190, 0.034, 0.0078, -13))):   # 食指在 +x（右手掌心朝下时拇指在内侧）
-            up = v and i < 2; b = V3(x * g, -0.001, 0.058 * g)
-            if v and not up: m = b + V3(0, -0.012, 0.018); e = m + V3(0, -0.020, -0.020); d = add(d, rod(p, b, m, r * g, r * g), 0.006); d = add(d, rod(p, m, e, r * g, r * 0.95 * g), 0.004); continue
-            a = (17, -13)[i] if up else a; f = V3(np.sin(np.radians(a)), 0, np.cos(np.radians(a))); L = L * (1.28 if up else 1.0); m = b + f * L * 0.52 + V3(0, 0 if up else 0.001, 0); e = m + f * L * 0.50 + V3(0, 0 if up else -0.011, 0); d = add(d, rod(p, b, m, r * g, r * 0.95 * g), 0.006); d = add(d, rod(p, m, e, r * 0.95 * g, r * 0.84 * g), 0.005)
-        if v: d = add(d, rod(p, V3(0.022, -0.006, 0.018) * g, V3(0.020, -0.020, 0.046) * g, 0.0105 * g, 0.0098 * g), 0.010); return add(d, rod(p, V3(0.020, -0.020, 0.046) * g, V3(-0.004, -0.025, 0.058) * g, 0.0096 * g, 0.0086 * g), 0.005)
-        d = add(d, rod(p, V3(0.022, -0.004, 0.016) * g, V3(0.041, -0.007, 0.038) * g, 0.0112 * g, 0.0098 * g), 0.012); return add(d, rod(p, V3(0.041, -0.007, 0.038) * g, V3(0.044, -0.011, 0.062) * g, 0.0096 * g, 0.0086 * g), 0.006)
+        """胖乎乎的手：手掌和手臂一样宽，四根短手指，拇指在内侧（+x）"""
+        return s._hand((p @ s.turn) / [1.25, 1.14, .98], v) * 1.02
+
+    def _hand(s, p, v):
+        d = egg(p, (0, -.001, .017), (.0255, .0165, .0250)); d = add(d, rod(p, (0, 0, -.012), (0, 0, .008), .0205 * s.armw, .0212), .012)
+        for i, (x, L, r, a) in enumerate(((.0165, .0200, .0078, 7), (.0055, .0225, .0080, 2), (-.0055, .0215, .0078, -3), (-.0160, .0175, .0070, -9))):
+            up = v and i < 2; b = V3(x, -.001, .030)
+            if v and not up: m = b + V3(0, -.0050, .0100); e = m + V3(0, -.0120, -.0100); d = add(d, rod(p, b, m, r, r), .004); d = add(d, rod(p, m, e, r, r * .95), .003); continue
+            a = (15, -13)[i] if up else a; f = V3(np.sin(np.radians(a)), 0, np.cos(np.radians(a))); L = L * (1.55 if up else 1); m = b + f * L * .5; e = m + f * L * .5 + V3(0, 0 if up else -.0050, 0); d = add(d, rod(p, b, m, r * (1.06 if up else 1), r), .0035); d = add(d, rod(p, m, e, r, r * .92), .003)
+        if v: d = add(d, rod(p, (.017, -.006, .012), (.013, -.0170, .029), .0088, .0084), .006); return add(d, rod(p, (.013, -.0170, .029), (-.004, -.0175, .034), .0084, .0078), .003)
+        d = add(d, rod(p, (.017, -.003, .008), (.0290, -.0050, .0215), .0090, .0086), .008); return add(d, rod(p, (.0290, -.0050, .0215), (.0315, -.0075, .0340), .0086, .0078), .004)

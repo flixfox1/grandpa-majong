@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { FLOOR_Y, M } from './garden.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { CHAIR, FLOOR_Y, M, SEAT } from './garden.js';
 import type { Mood } from './mood.js';
 import { BY_CHEEK, ON_TABLE, Person, SIDEWAYS, TOSS } from './person.js';
 
@@ -11,12 +13,10 @@ export const SIDES: Side[] = [1, 2, 3];
 /** 屏幕上的一个位置：中心在哪、每米多少像素 */
 export interface Spot { x: number; y: number; px: number }
 
-/** 椅子离桌心多远（米）、朝向；turn 是主菜单里往镜头这边侧过来多少 */
-const SEAT: Record<Side, { x: number; z: number; yaw: number; turn: number }> = { 1: { x: 0.75, z: 0, yaw: -Math.PI / 2, turn: 0.3 }, 2: { x: 0, z: -0.77, yaw: 0, turn: 0 }, 3: { x: -0.75, z: 0, yaw: Math.PI / 2, turn: -0.3 } };
 /** 对局里每个人用自己的镜头：from 是镜头在人的哪一侧（弧度，0 是正面）、俯角、离多远（米） */
-const BUST: Record<Side, { from: number; down: number; dist: number }> = { 1: { from: 0.62, down: 0.14, dist: 4.6 }, 2: { from: 0, down: 0.12, dist: 4.6 }, 3: { from: -0.62, down: 0.14, dist: 4.6 } };
-/** 头的中心、换人画面里正对镜头的高度（米） */
-const HEAD_Y = 1.17, STAR_Y = 0.98;
+const BUST: Record<Side, { from: number; down: number; dist: number }> = { 1: { from: 0.5, down: 0.12, dist: 4.6 }, 2: { from: 0, down: 0.1, dist: 4.6 }, 3: { from: -0.5, down: 0.12, dist: 4.6 } };
+/** 眼睛的高度、换人画面里正对镜头的高度（全身的中间，米） */
+const HEAD_Y = 1.17, STAR_Y = 0.89;
 const v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), mix = THREE.MathUtils.lerp, GOLD = new THREE.Color(0xffc24a);
 
 /** 离镜头近的那只手：打牌、举 V 字手都用它，才看得见 */
@@ -26,8 +26,16 @@ export const view = (c: THREE.PerspectiveCamera, w: number, h: number, sx: numbe
 /** 让 at 这一点正好落在屏幕的 spot 处，大小也照 spot */
 function aim(c: THREE.PerspectiveCamera, at: THREE.Vector3, dist: number, spot: Spot, W: number, H: number): void { c.up.copy(up); c.lookAt(at); c.fov = (2 * Math.atan(H / spot.px / 2 / dist) * 180) / Math.PI; view(c, W, H, spot.x / W - 0.5, spot.y / H - 0.5); }
 
+/** 椅子上的厚坐垫：绛红锦缎，一圈金色滚边，坐面高 0.535 米 */
+function cushion(): THREE.Mesh {
+  const w = 0.215, d = 0.195, h = 0.078, y = 0.535 - h / 2, ring = new THREE.CatmullRomCurve3(Array.from({ length: 48 }, (_, i) => { const a = (i / 48) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), k = (Math.abs(c) ** 7 + Math.abs(s) ** 7) ** (-1 / 7); return new THREE.Vector3(c * k * w, 0, s * k * d); }), true);
+  const tint = (g: THREE.BufferGeometry, hex: number): THREE.BufferGeometry => { const c = new THREE.Color(hex), n = g.attributes.position.count; g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(Array.from({ length: n * 3 }, (_, i) => [c.r, c.g, c.b][i % 3])), 3)); return g; };
+  const pad = new RoundedBoxGeometry(w * 2, h, d * 2, 5, 0.036), trim = new THREE.TubeGeometry(ring, 96, 0.0055, 6, true).toNonIndexed(), m = new THREE.Mesh(mergeGeometries([tint(pad.index ? pad.toNonIndexed() : pad, 0x8f2a26), tint(trim, 0xd0a04a)])!, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })); m.position.set(0, y, 0.012); return m;
+}
+
+/** 一个座位。镜头的远近范围要和牌桌的镜头一样，主菜单里人和桌子才分得清谁前谁后 */
 class Seat {
-  readonly group = new THREE.Group(); readonly cam = new THREE.PerspectiveCamera(30, 1.5, 1, 600); person: Person | null = null; spot: Spot = { x: 0, y: 0, px: 300 };
+  readonly group = new THREE.Group(); readonly cam = new THREE.PerspectiveCamera(30, 1.5, 1, 400); person: Person | null = null; spot: Spot = { x: 0, y: 0, px: 300 };
   constructor(chair: THREE.Object3D) { this.group.add(chair); }
 }
 
@@ -43,8 +51,8 @@ export class People {
   private readonly finger = { x: 0, y: 0, left: 0 }; private readonly busy = new Map<Person, number>(); private later: { t: number; fn: () => void }[] = [];
 
   constructor(chair: THREE.Object3D) {
-    const b = new THREE.Box3().setFromObject(chair), size = 1.12 / b.max.y; this.root.scale.setScalar(M); this.root.position.y = FLOOR_Y; this.scene.add(this.root, this.key, this.key.target, this.rim, this.rim.target, this.fill);
-    const make = (seat = new Seat(new THREE.Group())): Seat => { const c = chair.clone(); c.scale.setScalar(size); seat.group.add(c); this.root.add(seat.group); return seat; }; this.seats = { 1: make(), 2: make(), 3: make() }; make(this.star);
+    const b = new THREE.Box3().setFromObject(chair), size = CHAIR.high / b.max.y, pad = cushion(); this.root.scale.setScalar(M); this.root.position.y = FLOOR_Y; this.scene.add(this.root, this.key, this.key.target, this.rim, this.rim.target, this.fill);
+    const make = (seat = new Seat(new THREE.Group())): Seat => { const c = chair.clone(), s = new THREE.Group(); c.scale.setScalar(size); s.add(c, pad.clone()); s.position.z = CHAIR.z; seat.group.add(s); this.root.add(seat.group); return seat; }; this.seats = { 1: make(), 2: make(), 3: make() }; make(this.star);
   }
 
   // —— 入座 ——
@@ -76,11 +84,11 @@ export class People {
   /** 某个座位上那个人的头在哪（世界坐标） */
   head(s: Side, out: THREE.Vector3): THREE.Vector3 { const a = SEAT[s]; return out.set(a.x * M, FLOOR_Y + HEAD_Y * M, a.z * M); }
   /** 主菜单里头顶名牌该放的位置（屏幕像素） */
-  tag(s: Side): { x: number; y: number } { const c = this.seats[s].cam; this.head(s, v); v.y += 0.245 * M; c.updateMatrixWorld(); v.project(c); return { x: (v.x * 0.5 + 0.5) * this.W, y: (-v.y * 0.5 + 0.5) * this.H }; }
+  tag(s: Side): { x: number; y: number } { const c = this.seats[s].cam; this.head(s, v); v.y += 0.305 * M; c.updateMatrixWorld(); v.project(c); return { x: (v.x * 0.5 + 0.5) * this.W, y: (-v.y * 0.5 + 0.5) * this.H }; }
 
   /** 主菜单里点到了哪位（屏幕像素） */
   hit(x: number, y: number): Side | null {
-    for (const s of SIDES) { const c = this.seats[s].cam, at = (dy: number): { x: number; y: number } => { this.head(s, v); v.y += dy * M; v.project(c); return { x: (v.x * 0.5 + 0.5) * this.W, y: (-v.y * 0.5 + 0.5) * this.H }; }, top = at(0.24), low = at(-0.4), wide = (low.y - top.y) * 0.36; if (y > top.y && y < low.y && Math.abs(x - top.x) < wide) return s; } return null;
+    for (const s of SIDES) { const c = this.seats[s].cam, at = (dy: number): { x: number; y: number } => { this.head(s, v); v.y += dy * M; v.project(c); return { x: (v.x * 0.5 + 0.5) * this.W, y: (-v.y * 0.5 + 0.5) * this.H }; }, top = at(0.28), low = at(-0.4), wide = (low.y - top.y) * 0.38; if (y > top.y && y < low.y && Math.abs(x - top.x) < wide) return s; } return null;
   }
 
   // —— 反应 ——
@@ -119,14 +127,14 @@ export class People {
   // —— 绘制 ——
   apply(m: Mood, env: THREE.Texture | null): void {
     // 天色只轻轻染一点颜色，脸始终照得亮亮的，夜里也看得清是谁
-    const day = 1 - m.lamp, white = new THREE.Color(0xfff6ee); this.scene.environment = env; this.scene.environmentIntensity = mix(1.0, 0.9, m.lamp); this.key.color.copy(m.key).lerp(white, 0.8); this.key.intensity = 3.1 + 0.2 * day; this.rimTint.copy(m.sky).lerp(new THREE.Color(0xffffff), 0.3); this.rimK = 0.9 + 0.3 * day; this.fill.color.copy(m.sky).lerp(white, 0.8); this.fill.groundColor.set(0xcdb09a); this.fill.intensity = 2.1 + 0.1 * day;
+    const day = 1 - m.lamp, white = new THREE.Color(0xfff6ee); this.scene.environment = env; this.scene.environmentIntensity = 0.3; this.key.color.copy(m.key).lerp(white, 0.72); this.key.intensity = mix(1.2, 1.25, day); this.rimTint.copy(m.sky).lerp(new THREE.Color(0xffffff), 0.35); this.rimK = 0.9; this.fill.color.copy(m.sky).lerp(white, 0.86); this.fill.groundColor.set(0xf0d2bc); this.fill.intensity = mix(1.8, 1.85, day);
   }
 
   /** 每帧先摆好镜头。k = 0 主菜单，1 对局；中间把每个人从座位上平移到桌边 */
   frame(menu: CamPose, k: number, W: number, H: number): void {
     this.k = k; this.W = W; this.H = H;
     for (const s of SIDES) {
-      const { group, cam, spot } = this.seats[s], a = SEAT[s], b = BUST[s]; group.position.set(a.x, 0, a.z); group.rotation.y = a.yaw - a.turn * (1 - k); this.head(s, w);
+      const { group, cam, spot } = this.seats[s], a = SEAT[s], b = BUST[s]; group.position.set(a.x, 0, a.z); group.rotation.y = a.yaw + a.turn * (1 - k); this.head(s, w);
       const yaw = a.yaw + b.from, d = b.dist * M, fov = (2 * Math.atan(H / spot.px / 2 / b.dist) * 180) / Math.PI; v.set(Math.sin(yaw) * Math.cos(b.down), Math.sin(b.down), Math.cos(yaw) * Math.cos(b.down)).multiplyScalar(d).add(w);
       cam.position.copy(menu.p).lerp(v, k); v.copy(menu.look).sub(menu.p).normalize().multiplyScalar(menu.p.distanceTo(w)).add(menu.p).lerp(w, k); cam.up.copy(up); cam.lookAt(v); cam.fov = mix(menu.fov, fov, k); view(cam, W, H, mix(menu.sx, spot.x / W - 0.5, k), mix(menu.sy, spot.y / H - 0.5, k));
     }
@@ -146,14 +154,11 @@ export class People {
   draw(r: THREE.WebGLRenderer): void {
     const show = (on: Seat[]): void => { for (const s of [...SIDES.map((x) => this.seats[x]), this.star]) s.group.visible = on.includes(s); }, all = SIDES.map((x) => this.seats[x]);
     const shoot = (c: THREE.PerspectiveCamera, at: THREE.Vector3, gold: boolean): void => {
-      c.updateMatrixWorld(); this.key.target.position.copy(at); this.rim.target.position.copy(at); this.key.position.set(-0.55, 0.75, 1).transformDirection(c.matrixWorld).multiplyScalar(100).add(at); this.rim.position.set(0.9, 0.5, -0.8).transformDirection(c.matrixWorld).multiplyScalar(100).add(at);
-      this.rim.color.copy(gold ? GOLD : this.rimTint); this.rim.intensity = gold ? 5 : this.rimK; r.render(this.scene, c);
+      c.updateMatrixWorld(); this.key.target.position.copy(at); this.rim.target.position.copy(at); this.key.position.set(-0.5, 0.65, 1).transformDirection(c.matrixWorld).multiplyScalar(100).add(at); this.rim.position.set(0.9, 0.5, -0.8).transformDirection(c.matrixWorld).multiplyScalar(100).add(at);
+      this.rim.color.copy(gold ? GOLD : this.rimTint); this.rim.intensity = gold ? 3.2 : this.rimK; r.render(this.scene, c);
     };
-    // 肤色在 ACES 色调下最自然，和头像一致；其余画面仍用原来的色调
-    const tone = r.toneMapping; r.toneMapping = THREE.ACESFilmicToneMapping;
     if (this.star.on) { show([this.star]); shoot(this.star.cam, w.set(0, 0, 1.2 * M), false); }
     else if (this.k < 0.001) { show(all); shoot(this.seats[2].cam, w.set(0, 0, 0), false); }
     else for (const s of SIDES) { show([this.seats[s]]); shoot(this.seats[s].cam, this.head(s, w), this.active === s); }
-    r.toneMapping = tone;
   }
 }

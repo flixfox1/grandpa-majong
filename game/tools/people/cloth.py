@@ -1,63 +1,95 @@
-"""衣服和配饰。衣服是在身体外面加厚一层，再开领口、门襟；边缘用一圈滚边收口，既好看又不会有锯齿。"""
+"""衣服和配饰。衣服是在身体外面加厚一层，再裁下摆、领口、门襟；边缘用一圈滚边收口，既好看又不会有锯齿。
+从正面看的位置都按设计稿写：横向是离中线多远，纵向是 Y(第几行)。长度是设计坐标（见 figure.py）。"""
 import numpy as np
 from scipy.spatial import cKDTree
-from sdf import V3, add, ball, both, cut, egg, grad, ring, rise, rod, rot, slab, unit
-from figure import HC, K, mir, rel
+from sdf import V3, add, ball, both, cut, egg, grad, loft, mesh, ring, rise, rod, rot, slab, unit
+from figure import Y, mir, right
+from glb import dye
 
 def hem(a, b, r): return np.hypot(a, b) - r                              # 两个面的交线上套一根圆边
 
 
-def open_with(shell, hole, r=0.0042, k=0.003):
+def open_with(shell, hole, r=.0024, k=.0018):
     """在 shell 上开一个 hole 形状的口，并沿口子滚边"""
-    d = cut(shell, hole, k); return add(d, hem(shell + r * 0.35, hole, r), 0.0025) if r else d
+    d = cut(shell, hole, k); return add(d, hem(shell + r * .35, hole, r), .0015) if r else d
 
 
-def right(p): q = p.copy(); q[:, 0] = -np.abs(q[:, 0]); return q
+front = lambda p, v, z=.02: np.where(p[:, 2] > z, v, 1.0)                 # 只在身前开口
 
 
-def sleeve_end(F, p, at, r=0.13):
-    """袖口的位置：沿手臂 at 处的截面（正的一侧要剪掉）"""
-    q = right(p); a, b, t = (F.S, F.E, at) if at <= 1 else (F.E, F.W, at - 1); n = unit(b - a); c = a + (b - a) * t; return np.where(np.linalg.norm(q - c, axis=1) < r, (q - c) @ n, -1.0)
+def level(F, low, up=463):
+    """下摆在哪：站着是平的一圈；坐着时前面搭在大腿上，抬高到第 up 行"""
+    a = Y(low)
+    return (lambda p: np.full(len(p), float(a))) if F.stand else lambda p: a + (Y(up) - a) * rise(p[:, 2], .040, .108)
 
 
-def arm_polar(F, p):
-    """上臂上的位置：(沿肩到肘 0..1, 绕手臂的角度)"""
-    q = right(p); n = unit(F.E - F.S); e = q - F.S; t = e @ n / np.linalg.norm(F.E - F.S); u = unit(np.cross(n, V3(0, 0, 1))); return t, np.arctan2(e @ u, e @ np.cross(n, u))
+def scoop(p, low, back=312, w=.062, top=306, n=2.6, z=(-.02, .080)):
+    """圆领口：前面开到第 low 行，后面到第 back 行，两边在离中线 w 处收上去。口子里面为负"""
+    b = Y(back) + (Y(low) - Y(back)) * rise(p[:, 2], *z); return (b + (Y(top) - b) * np.clip(np.abs(p[:, 0]) / w, 0, 1.4) ** n - p[:, 1]) * .8
 
 
-def garment(F, p, t, sleeves=1.0, bottom=0.50, puff=0.0, cuff=0.004, wide=0.004, k=0.030, arms=True, ripple=0.0, lap=0.0):
-    """一件上衣：身体加厚 t，袖长 sleeves（0 就是无袖），下摆高度 bottom；lap 是坐着时前摆搭到大腿的哪里（z），0 就不搭"""
-    b = bottom - p[:, 1]; d = F.torso(p, t); d = add(both(d, b, 0.006), hem(d + 0.001, b, 0.0045), 0.003) if bottom > 0.45 else d
-    if lap: h = np.maximum(b, (p[:, 2] - lap) * .91 - (p[:, 1] - .60) * .42); f = F.legs(p, .014); d = add(d, add(both(f, h, .006), hem(f + .001, h, .0045), .003), .012)          # 比裤子厚一层，边缘收得干干净净，不和裤子贴着打架
-    if not sleeves: return d
-    a = F.arm(p, t, min(sleeves + 0.35, 2.05) if not puff else sleeves, wide, puff); e = sleeve_end(F, p, sleeves)
-    if ripple: s, g = arm_polar(F, p); a = a + ripple * np.sin(g * 13 + 3 * np.sin(g * 2 + 1)) * (np.exp(-((s - .02) / .16) ** 2) + np.exp(-((s - sleeves) / .14) ** 2))
-    a = open_with(a, -e, cuff) if cuff else cut(a, -e, 0.004); return add(d, a, k)
+def coat(F, p, t, low, rows=None, roll=.0024, up=463):
+    """上身的一层：身体外面厚 t，下摆在第 low 行，边上滚一道"""
+    b = level(F, low, up)(p) - p[:, 1]; d = F.torso(p, t, rows); s = np.where(p[:, 2] > .04, .75, 1.0); d = both(d, b * s, .003); return add(d, hem(d + .0006, b * s, roll), .0015) if roll else d
 
 
-def stand(F, p, r=0.012, h=0.020, t=0.0045, gap=0.010, y0=0.966, tilt=0.16, flare=0.10):
-    """立领：绕着脖子的一圈，前面留 gap 的口"""
-    n = F.neckline(p); y = p[:, 1] - y0 + tilt * (p[:, 2] + .05); lean = r + flare * np.clip(y + h, 0, 1); c = np.maximum(np.abs(n - lean) - t, np.abs(y) - h); c = add(c, hem(n - lean, y - h, t * 1.2), .002); return cut(c, np.where(p[:, 2] > 0, gap + .25 * np.clip(y + h, 0, 1) - np.abs(p[:, 0]), -1.0), .004)
+def cuff_at(F, p, at):
+    """袖口的截面：沿手臂 at 处，往手那边为正"""
+    q = right(p); a, b, t = (F.S, F.E, at) if at <= 1 else (F.E, F.W, at - 1); n = unit(b - a); c = a + (b - a) * t; return np.where(np.linalg.norm(q - c, axis=1) < .075, (q - c) @ n, -1.0)
 
 
-def hug(fn, x, y, z=0.34):
-    """从正前方看过去，(x, y) 处落在 fn 表面上的点"""
-    p = np.column_stack([np.broadcast_to(np.asarray(x, float), np.broadcast(x, y).shape), np.broadcast_to(np.asarray(y, float), np.broadcast(x, y).shape), np.full(np.broadcast(x, y).shape, z)]).astype(float)
-    for _ in range(60): p[:, 2] -= np.clip(fn(p), -.02, .05) * .8
-    return p
+def sleeve(F, p, t, end, roll=.0022, wide=.0, puff=0.0, turn=0.0, thick=.0044):
+    """一对袖子，到手臂 end 处（1 手肘，2 手腕）；turn 是翻起来的袖口有多宽、thick 有多厚，边都是圆的"""
+    far = min(end + .3, 2.0) if end <= 1 else min(end + .25, 2.1); e = cuff_at(F, p, end); d = both(F.arm(p, t, far, wide, puff), e, .006)
+    if turn: return add(d, both(both(F.arm(p, t + thick, far, wide), e - .0006, .008), -turn - e, .006), .0016)
+    return add(d, both(np.abs(e + roll * 1.6) - roll * 1.6, F.arm(p, t + roll * .55, far, wide), .003), .0014) if roll else d
+
+
+def patch(fn, mask, off=.0016, th=.0018, front=True):
+    """贴在 fn 表面上的一片布（领子、口袋、领带），mask 是从正面看的形状"""
+    def f(p): d = both(np.abs(fn(p) - off) - th, mask(p), .0018); return np.maximum(d, -p[:, 2] - .012) if front else d
+    return f
+
+
+def bar(p, a, b, w):
+    """正面看是一根圆头的条：从 a 到 b，半宽 w"""
+    a, b = np.asarray(a, float), np.asarray(b, float); e = b - a; q = p[:, :2] - a; t = np.clip(q @ e / (e @ e), 0, 1); return np.linalg.norm(q - t[:, None] * e, axis=1) - w
 
 
 def poly(x, y, pts, r=0.0):
     """凸多边形的有向距离（逆时针）"""
     P = np.asarray(pts, float); d = np.full(len(x), -1e3)
-    for a, b in zip(P, np.roll(P, -1, 0)): e = b - a; n = V3(e[1], -e[0], 0)[:2] / np.hypot(*e); d = np.maximum(d, (x - a[0]) * n[0] + (y - a[1]) * n[1])
+    for a, b in zip(P, np.roll(P, -1, 0)): e = b - a; n = np.array([e[1], -e[0]]) / np.hypot(*e); d = np.maximum(d, (x - a[0]) * n[0] + (y - a[1]) * n[1])
     return d - r
 
 
-def patch(fn, mask, off=0.004, th=0.003, front=True):
-    """贴在 fn 表面上的一片布（领子、口袋、领带），mask 是平面形状"""
-    def f(p): d = both(np.abs(fn(p) - off) - th, mask(p), .003); return np.maximum(d, -p[:, 2] - .02) if front else d
+def hug(fn, x, y, z=.21):
+    """从正前方看过去，(x, y) 处落在 fn 表面上的点"""
+    x, y = np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float)); p = np.column_stack([x.ravel(), y.ravel(), np.full(x.size, z)])
+    for _ in range(60): p[:, 2] -= np.clip(fn(p), -.012, .03) * .8
+    return p
+
+
+def tube(P, r):
+    """沿折线的一根管子，粗细可以一路变化"""
+    P = np.asarray(P, float); r = np.broadcast_to(np.asarray(r, float), (len(P),)); T = cKDTree(P)
+    def f(p):
+        _, i = T.query(p); o = np.full(len(p), 9.)
+        for j in (i - 1, i): a = np.clip(j, 0, len(P) - 2); e = P[a + 1] - P[a]; t = np.clip(((p - P[a]) * e).sum(1) / np.maximum((e * e).sum(1), 1e-14), 0, 1); o = np.minimum(o, np.linalg.norm(p - P[a] - e * t[:, None], axis=1) - r[a] - (r[a + 1] - r[a]) * t)
+        return o
     return f
+
+
+def cord(P, r, color, sides=5):
+    """细绳子、项链：直接沿折线铺一圈面，比从距离场里取网格顺滑，面也少。返回 Piece 要的 (距离场, 网格)"""
+    P = np.asarray(P, float); n = len(P); T = unit(np.gradient(P, axis=0)); A = unit(np.cross(T, V3(.3, .1, 1))); B = np.cross(T, A); a = np.arange(sides) / sides * 2 * np.pi; N = (A[:, None] * np.cos(a)[None, :, None] + B[:, None] * np.sin(a)[None, :, None]).reshape(-1, 3); V = np.repeat(P, sides, 0) + N * r
+    i = np.arange(n - 1)[:, None] * sides; j = np.arange(sides); k = (j + 1) % sides; F = np.concatenate([np.stack([i + j, i + k, i + sides + k], -1), np.stack([i + j, i + sides + k, i + sides + j], -1)]).reshape(-1, 3); return tube(P, r), lambda: (V, F, N, np.tile(dye(color), (len(V), 1)), np.zeros((len(V), 2)))
+
+
+def curve(pts, n=80):
+    """穿过几个点的顺滑曲线"""
+    C = np.asarray(pts, float); m = len(C); u = np.linspace(0, m - 1, n); i = np.minimum(u.astype(int), m - 2); f = (u - i)[:, None]; a, b, c, d = C[np.maximum(i - 1, 0)], C[i], C[i + 1], C[np.minimum(i + 2, m - 1)]
+    return .5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f * f + (3 * b - a - 3 * c + d) * f ** 3)
 
 
 def dots(P, r):
@@ -67,52 +99,106 @@ def dots(P, r):
     return f
 
 
-def cord(P, r):
-    """沿折线的一根绳子"""
-    P = np.asarray(P, float); T = cKDTree(P)
-    def f(p):
-        d, i = T.query(p); o = d
-        for j in (np.maximum(i - 1, 0), np.minimum(i + 1, len(P) - 1)): a, b = P[i], P[j]; e = b - a; t = np.clip(np.einsum('ij,ij->i', p - a, e) / np.maximum(np.einsum('ij,ij->i', e, e), 1e-12), 0, 1); o = np.minimum(o, np.linalg.norm(p - a - e * t[:, None], axis=1))
-        return o - r
-    return f
-
-
-def loop(fn, drop=0.05, r=0.078, lift=0.004, n=120, y0=0.958, span=150, sharp=1.0):
-    """绕颈一圈、垂在胸前的项链路径，贴着 fn"""
-    a = np.radians(np.linspace(-span, span, n)); c = np.clip(np.cos(a), 0, 1) ** sharp; P = np.column_stack([np.sin(a) * r, y0 + .012 * np.cos(a + np.pi) - drop * c, np.cos(a) * r - .035])
-    for i in range(40):
-        for _ in range(3): P[1:-1] = P[1:-1] * .5 + (P[:-2] + P[2:]) * .25
-        d = fn(P) - lift; P = P - unit(grad(fn, P)) * np.where(d < 0, d, d * .35)[:, None]                                        # 被顶出来的地方贴住，悬空的地方慢慢落下
-    return P
+def loop(fn, low, r=.030, top=302, lift=.0022, n=140, span=165, sharp=1.6):
+    """绕颈一圈、垂在胸前的项链，正中垂到第 low 行，贴着 fn；sharp 越小越像 V 字"""
+    a = np.radians(np.linspace(-span, span, n)); c = np.where(np.cos(a) > 0, 1 - np.abs(np.sin(a)) ** sharp, 0.); D = np.column_stack([np.sin(a), 0 * a, np.cos(a)]); P = np.column_stack([0 * a, Y(top) + (Y(low) - Y(top)) * c, 0 * a + .010]); q = P + D * .13
+    for _ in range(80): q = q - D * np.clip((fn(q) - lift) * .7, -.004, .02)[:, None]
+    k = np.maximum(((q - P) * D).sum(1), r)
+    for _ in range(4): k[1:-1] = k[1:-1] * .5 + (k[:-2] + k[2:]) * .25
+    return P + D * k[:, None]
 
 
 def spaced(P, gap): s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; t = np.arange(gap / 2, s[-1], gap); return np.column_stack([np.interp(t, s, P[:, k]) for k in range(3)])
 
 
-def glasses(eye, w, h, r, z=0.128, drop=0.0, round_=2.6, bridge=0.0030, arms=True, brow=0.0):
-    """镜框。eye 是镜片中心离中线的距离；w h 半宽半高；r 框的粗细；round_ 越大越方；brow 上沿加粗"""
-    def flat(q): x = q[:, 0] - eye; y = q[:, 1] - drop; e = (np.abs(x / w) ** round_ + np.abs(y / h) ** round_) ** (1 / round_); return (e - 1) * min(w, h) * (0.62 + 0.38 * np.clip(np.abs(y) / h, 0, 1)), x, y
-    def bend(q): return z - 3.0 * np.clip(q[:, 0] - 0.030, 0, 1) ** 2                                  # 镜框顺着脸往后弯一点
+def glasses(eye, w, h, r, z, y=0.0, round_=4.0, bridge=(.40, .0030), mid=None, ear=(.121, -.004, .014), end=(.124, -.012, -.010), temple=(.0052, .0026), brow=0.0):
+    """镜框。eye 是镜片中心离中线多远；w h 半宽半高；r 框有多粗（半径）；round_ 越大越方；bridge 鼻梁在多高（几成 h）、多粗；mid ear end 镜腿经过哪里、搭在耳朵哪里、收在哪；temple 镜腿半高、半厚；brow 上沿加粗。返回 (框, 镜片)"""
+    def flat(q): x = q[:, 0] - eye; v = q[:, 1] - y; a, b, n = np.abs(x) / w, np.abs(v) / h, round_; e = (a ** n + b ** n) ** (1 / n) + 1e-6; return (e - 1) / np.maximum(np.hypot((a / e) ** (n - 1) / w, (b / e) ** (n - 1) / h), 1e-3), x, v
+    bend = lambda x: z - 2.6 * np.clip(x - .020, 0, 1) ** 2                                           # 镜框顺着脸往后弯一点
+    def strip(q, a, b):
+        """镜腿：竖着的扁条"""
+        a, b = np.asarray(a, float), np.asarray(b, float); e = b - a; t = np.clip((q - a) @ e / (e @ e), 0, 1); v = q - a - t[:, None] * e; k = temple[0] / temple[1]; return (np.sqrt((v[:, 1] / k) ** 2 + v[:, 0] ** 2 + v[:, 2] ** 2) - temple[1]) * (1 + .5 * np.clip(np.abs(v[:, 1]) / temple[0], 0, 1))
     def frame(p):
-        q = mir(rel(p)); e, x, y = flat(q); d = np.hypot(e, q[:, 2] - bend(q)) - r - brow * rise(y, 0, h); d = add(d, rod(q, (0, drop + h * 0.30, z + 0.0015), (eye - w * 0.96, drop + h * 0.20, z), bridge), 0.002)
-        if arms: zz = bend(np.array([[eye + w, 0, 0]]))[0]; d = add(d, rod(q, (eye + w * 0.96, drop + h * 0.38, zz), (0.1335, drop + h * 0.42, 0.040), r * 1.05), 0.002); d = add(d, rod(q, (0.1335, drop + h * 0.42, 0.040), (0.1385, 0.024, -0.030), r * 1.05), 0.002)
-        return d * K
-    def lens(p): q = mir(rel(p)); e, x, y = flat(q); return np.maximum(e, np.abs(q[:, 2] - bend(q)) - 0.0020) * K
+        q = mir(p); e, x, v = flat(q); R = r + brow * rise(v, 0, h); c = R * .45; a, b = np.abs(e) - R + c, np.abs(q[:, 2] - bend(q[:, 0])) - r * .85 + c; d = np.hypot(np.maximum(a, 0), np.maximum(b, 0)) + np.minimum(np.maximum(a, b), 0) - c
+        d = add(d, rod(q, (0, y + h * bridge[0] + .0015, bend(0) + .0006), (eye - w * .98, y + h * bridge[0], bend(eye - w)), bridge[1]), .0030); s = V3(eye + w + r * .3, y + h * .46, bend(eye + w)); m = (s + np.asarray(ear)) / 2 if mid is None else mid; return add(add(add(d, strip(q, s, m), .0024), strip(q, m, ear), .0010), strip(q, ear, end), .0010)
+    def lens(p): q = mir(p); e, x, v = flat(q); return np.maximum(e, np.abs(q[:, 2] - bend(q[:, 0])) - .0010)
     return frame, lens
 
 
-def wrap(F=None, rep=(1, 1), planar=False):
-    """贴图坐标：绕身体一圈展开（背后接缝处拆点），给了 F 时手臂另按手臂展开。返回 (取坐标的函数, 材质里要写的换算)"""
+def wrap(F=None, rep=(1, 1), axis=.028, arms=False):
+    """贴图坐标：绕身体一圈展开（背后接缝处拆点），给了 F 时手臂另按手臂展开。返回 (取坐标的函数, 材质里要写的换算)。u=.5 是正前方，v 从第 290 行到第 620 行是 0–1"""
     def uv(v, n, f):
         c = v[f].mean(1); part = np.zeros(len(f), int)
-        if F is not None: w = F.weights(c); part = np.where(w[:, 5:8].sum(1) > .5, 1, np.where(w[:, 8:].sum(1) > .5, 2, 0))
+        if F is not None: w = F.weights(c); part = np.where(w[:, 5:8].sum(1) > .5, 1, np.where(w[:, 8:].sum(1) > .5, 2, 0)) if not arms else np.where(c[:, 0] < 0, 1, 2)
         t = f.ravel(); pr = np.repeat(part, 3); C = np.repeat(c, 3, 0); V = v[t]; U = np.zeros((len(t), 2))
         def ang(p, k):
-            if k == 0: r = np.hypot(p[:, 0], p[:, 2] + .045); return np.arctan2(p[:, 0], p[:, 2] + .045), p[:, 1] + .8 * np.clip(.15 - r, 0, 1) * rise(p[:, 1], .89, .95)     # 肩膀顶上是平的，按离中轴的远近补一点，花纹不会拉长
-            q = p * V3(1 if k == 1 else -1, 1, 1); up = ((q - F.E) @ unit(unit(F.E - F.S) + unit(F.W - F.E))) < 0; a = np.where(up[:, None], F.S, F.E); d = np.where(up[:, None], unit(F.E - F.S), unit(F.W - F.E)); e = q - a; s = np.einsum('ij,ij->i', e, d); r = e - d * s[:, None]; x = unit(np.cross(d, V3(0, .3, 1))); return np.arctan2(np.einsum('ij,ij->i', r, x), np.einsum('ij,ij->i', r, np.cross(d, x))), 1.0 - s - np.where(up, 0, np.linalg.norm(F.E - F.S))
+            if k == 0: r = np.hypot(p[:, 0], p[:, 2] - axis); return np.arctan2(p[:, 0], p[:, 2] - axis), p[:, 1] + .7 * np.clip(.085 - r, 0, 1) * rise(p[:, 1], Y(350), Y(318))          # 肩膀顶上是平的，按离中轴的远近补一点，花纹不会拉长
+            q = p * V3(1 if k == 1 else -1, 1, 1); up = ((q - F.E) @ unit(unit(F.E - F.S) + unit(F.W - F.E))) < 0; a = np.where(up[:, None], F.S, F.E); d = np.where(up[:, None], unit(F.E - F.S), unit(F.W - F.E)); e = q - a; s = np.einsum('ij,ij->i', e, d); r = e - d * s[:, None]; x = unit(np.cross(d, V3(0, .3, 1))); return np.arctan2(np.einsum('ij,ij->i', r, x), np.einsum('ij,ij->i', r, np.cross(d, x))), Y(340) - s - np.where(up, 0, np.linalg.norm(F.E - F.S))
         for k in range(3):
             m = pr == k
             if not m.any(): continue
-            a0, _ = ang(C[m], k); a, y = ang(V[m], k); a = a0 + (a - a0 + np.pi) % (2 * np.pi) - np.pi; U[m] = np.column_stack([(a / (2 * np.pi)) * (1 if k == 0 else .40) + .5, (1.01 - y) / .56])
+            a0, _ = ang(C[m], k); a, y = ang(V[m], k); a = a0 + (a - a0 + np.pi) % (2 * np.pi) - np.pi; U[m] = np.column_stack([(a / (2 * np.pi)) * (1 if k == 0 else .34) + .5, (Y(290) - y) / .33])
         key = np.column_stack([t, np.round(U * 4096).astype(np.int64)]); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); return (U[first] + .25) / 1.5, t[first], inv.reshape(-1, 3)
     return uv, {'offset': [-.25 * rep[0], -.25 * rep[1]], 'scale': [1.5 * rep[0], 1.5 * rep[1]]}
+
+
+# —— 鞋：都写在脚的坐标里（长约 .160，鞋尖朝 +z，见 Figure.foot）——
+def outline(q, w=.0470, heel=.0365):
+    """鞋底的平面轮廓：前掌宽、后跟窄"""
+    x, z = np.abs(q[:, 0]), q[:, 2]; a, b = -.066 + heel, .094 - w; t = np.clip((z - a) / (b - a), 0, 1); return np.hypot(x, z - a - t * (b - a)) - (heel + (w - heel) * rise(t, 0, 1))
+
+
+def shoe(F, fn, h, tris, color):
+    """在鞋自己的坐标里取网格（正着放，平的鞋底才减得干净），再摆到左右两只脚上。返回 Piece 要的网格"""
+    def geo():
+        v, f = mesh(fn, (-.060, -.008, -.080), (.060, .090, .108), h, tris // 2); o, a = F.ankle(); p = v @ a.T + o; n = unit(grad(fn, v, .0006)) @ a.T; m = V3(-1, 1, 1); V = np.vstack([p, p * m]); return V, np.vstack([f, f[:, ::-1] + len(v)]), np.vstack([n, n * m]), np.tile(dye(color), (len(V), 1)), np.zeros((len(V), 2))
+    return geo
+
+
+def sole(q, w=.0470, t=.0160, y=0.0, heel=.0365): return both(outline(q, w, heel), np.abs(q[:, 1] - y - t / 2) - t / 2, .005)
+
+
+def upper(q, w=.0470, heel=.0365, y=.010, top=((-.066, .050), (-.020, .056), (.012, .052), (.045, .040), (.094, .030)), round_=.030, tight=.0022):
+    """鞋面：贴着鞋底的轮廓往上鼓起来，top 是 [(前后, 多高)…]"""
+    z, h = np.array(top).T; return both(both(outline(q, w, heel) + tight, q[:, 1] - np.interp(q[:, 2], z, h), round_), y - q[:, 1], .002)
+
+
+def boxed(size):
+    """碎花布的贴图坐标：每个三角形从正对着它的那一面投影，接缝处拆点；size 是一格花布有多大"""
+    def uv(v, n, f):
+        c = np.abs(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])); k = np.repeat(np.argmax(c * [1, 1, 1.2], 1), 3); t = f.ravel(); p = v[t]; key, first, inv = np.unique(np.column_stack([t, k]), axis=0, return_index=True, return_inverse=True); u = np.where((k == 0)[:, None], p[:, [2, 1]], np.where((k == 1)[:, None], p[:, [0, 2]], p[:, [0, 1]])) * [1, -1]; return u[first] / size / 16 + .5, t[first], inv.reshape(-1, 3)
+    return uv, {'offset': [0, 0], 'scale': [16, 16]}
+
+
+def ribbed(F, n=(54, 30, 24)):
+    """罗纹的贴图坐标：下摆绕身体、领口绕脖子、袖口绕手臂，n 是各绕一圈有几格"""
+    S = max(n) + 2
+    def uv(v, _, f):
+        c = v[f].mean(1); arm = F.torso(c, .0125) > 0; kind = np.where(arm, 2, np.where(c[:, 1] < Y(430), 0, 1)); t = f.ravel(); K = np.repeat(kind, 3); C = np.repeat(c, 3, 0); V = v[t]; d = unit(F.W - F.E); x = unit(np.cross(d, V3(0, .3, 1))); y = np.cross(d, x); m = V3(1, 1, 1)
+        def ang(p): q = np.column_stack([-np.abs(p[:, 0]), p[:, 1], p[:, 2]]) - F.E; return np.where(K == 2, np.arctan2(q @ x, q @ y), np.arctan2(p[:, 0], p[:, 2] - np.where(K == 0, .028, .016)))
+        a0 = ang(C); a = ang(V); a = a0 + (a - a0 + np.pi) % (2 * np.pi) - np.pi; u = a / (2 * np.pi) * np.array(n)[K]; key = np.column_stack([t, np.round(u * 1024).astype(np.int64)]); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); return np.column_stack([u[first] / S + .5, np.full(len(first), .5)]), t[first], inv.reshape(-1, 3)
+    return uv, {'offset': [-.5 * S, 0], 'scale': [S, 1]}
+
+
+def edge(F, p, t, low, r=.0036, up=463):
+    """沿下摆滚的一道边"""
+    return hem(F.torso(p, t) + .0006, (level(F, low, up)(p) - p[:, 1]) * np.where(p[:, 2] > .04, .75, 1.0), r)
+
+
+def mandarin(p, wide=.063, high=.0100, thick=.0050, notch=.70):
+    """立领：绕脖子一圈的带子，前低后高，正中开一个 V 字口"""
+    x, y, z = p.T; m = Y(313) - .215 * (z - .023); d = both(np.abs(loft(p, [(Y(296), wide - .004, .074, -.036), (Y(340), wide + .003, .084, -.040)], 2.1)) - thick, np.abs(y - m) - high, .004); c = np.where(z > .02, np.abs(x) - .0016 - notch * np.clip(y - (m - high), 0, 1), 1.0); return add(both(d, -c * .8, .008), both(both(np.abs(loft(p, [(Y(296), wide - .004, .074, -.036), (Y(340), wide + .003, .084, -.040)], 2.1)) - thick * .55, np.abs(y - m + high * .2) - high * .85, .002), -c * .8, .008), .001)
+
+
+def slit(fn, ys, r=.0040, x=0.0):
+    """门襟中间那道竖缝"""
+    return tube(hug(fn, np.full(len(ys), x), ys), r)
+
+
+def placket(fn, ys, r, off=.45, x=0.0): return dots(hug(fn, np.full(len(ys), x), np.asarray(ys)) + V3(0, 0, r * off), r)
+
+
+def fall(F, p, edge_, inner, off=.0098, th=.0034, top=.0, wide=1.0):
+    """翻领：绕着脖子披在肩上的一片。edge_ 是下沿 [(角度, 第几行)…]（0 正前方，180 背后），inner 是正面开口 [(第几行, 离中线)…]"""
+    q = mir(p); R = [(Y(294), .0500 * wide, .050, -.0300), (Y(307), .0635 * wide, .062, -.0385), *[(Y(a), b + off, c + off, d - off) for a, b, c, d in F.rows[1:5]]]; a = np.degrees(np.arctan2(q[:, 0], p[:, 2] - .015)); A, E = np.array(edge_, float).T; d = both(np.abs(loft(q, R, 2.25)) - th, (Y(np.interp(a, A, E)) - p[:, 1]) * .85, .0042); d = both(d, p[:, 1] - Y(297) - top, .0042); r, x = np.array(inner, float).T
+    return both(d, np.where(p[:, 2] > .02, (np.interp(-p[:, 1], -Y(r), x) - q[:, 0]) * .85, -1.0), .0042)
