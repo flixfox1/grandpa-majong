@@ -62,11 +62,12 @@ class Figure:
         """脖子和领口里露出来的一片胸口；inset 是比衣服缩进去多少"""
         y = p[:, 1]; return both(add(s.neckline(p), both(s.torso(p, -inset), Y(385) - y, .006), .018), np.minimum(s.torso(p, -.0045), Y(316) - y), .003)
 
-    def arm(s, p, t=0.0, end=1.0, cuff=0.0, puff=0.0):
-        """一对手臂，扁圆的；t 是衣服厚度，end 是袖长（1 到手肘，2 到手腕），cuff 让袖口放宽，puff 是泡泡袖"""
+    def arm(s, p, t=0.0, end=1.0, cuff=0.0, puff=0.0, slim=0.0, slope=0.0):
+        """一对手臂，扁圆的；t 是衣服厚度，end 是袖长（1 到手肘，2 到手腕），cuff 让袖口放宽，puff 是泡泡袖，slim 让肩头收窄，slope 是从脖子根往肩头垫出来的那一条有多粗，肩线就顺着斜下去，不会鼓出一个角"""
         q = right(p); S, E, W = s.S, s.E, s.W; g = s.armw; a = min(end, 1.0)
         def limb(a, b, ra, rb, side, k): e = unit(b - a); n = unit(side - e * (side @ e)); v = q - np.outer((q - a) @ n, n) * (1 - 1 / k); return rod(v, a, b, ra, rb)
-        d = limb(S, S + (E - S) * a, .0225 * g + t, (.0225 + .0020 * a) * g + t + (cuff if end <= 1 else 0), s.side[0], 1.12)
+        d = limb(S, S + (E - S) * a, .0225 * g + t - slim, (.0225 + .0020 * a) * g + t + (cuff if end <= 1 else 0), s.side[0], 1.12)
+        if slope: d = add(d, rod(q, (S[0] + .021, S[1] + .0165, S[2]), S, slope, .0225 * g + t - slim), .010)
         if puff: d = add(d, egg(q, S + (E - S) * .52, V3(.044, .050, .046) * puff, np.column_stack([unit(np.cross(E - S, V3(0, 0, 1))), unit(E - S), unit(np.cross(np.cross(E - S, V3(0, 0, 1)), E - S))])), .012)
         return add(d, limb(E, E + (W - E) * (end - 1), .0245 * g + t, (.0245 - .0030 * (end - 1)) * g + t + cuff, s.side[1], 1.26), .018) if end > 1 else d
 

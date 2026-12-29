@@ -187,7 +187,7 @@ def streaks(w=256, h=512, seed=8, dark=.44):
 
 def threads():
     """棕色长发：发丝一缕缕的，底色和浅丝差得小一些"""
-    return streaks(seed=9, dark=.70)
+    return streaks(seed=9, dark=.80)
 
 
 def strokes(w=192, h=384, seed=4, dark=.62, tint=(1., .925, .87), n=3):

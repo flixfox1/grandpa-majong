@@ -140,6 +140,16 @@ class Hair:
         gone[gone] = in_.reshape(-1, 4).all(1); F = F[~gone]; e = np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1); F = F[e > 2e-8]; used, inv = np.unique(F, return_inverse=True); U = (U + [1, 0]) / [4, 8]; return V[used], inv.reshape(-1, 3), N[used], np.clip(C[used], 0, 1), U[used]
 
 
+def calm(f, k, turns=6):
+    """每个三角形归哪一束：三个邻居里有两个以上同归别的一束，就跟着改过去。零星的碎块没有了，贴图上的发丝才连得起来"""
+    e = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1); o = np.lexsort((e[:, 1], e[:, 0])); e, w = e[o], np.tile(np.arange(len(f)), 3)[o]; m = np.flatnonzero((e[1:] == e[:-1]).all(1)); near = np.full((len(f), 3), -1); at = np.zeros(len(f), int)
+    for a, b in np.concatenate([np.column_stack([w[m], w[m + 1]]), np.column_stack([w[m + 1], w[m]])]):
+        if at[a] < 3: near[a, at[a]] = b; at[a] += 1
+    k = k.copy()
+    for _ in range(turns): n = np.where(near >= 0, k[near], -1); a, b, c = n.T; new = np.where((a == b) | (a == c), a, np.where(b == c, b, -1)); hit = (new >= 0) & (new != k); k[hit] = new[hit]
+    return k
+
+
 class Sculpt(Hair):
     """整块雕出来的头发：发束和底层融在一起，只留下圆润的沟，适合波波头这类蓬松的发型。soft 是沟有多圆，tris 是这一块的面数，over 是另外盖在上面的发片，deep 是露出来的底层画深几成"""
     def __init__(s, S, cap, base, tip=None, var=.05, seed=1, streak=None, over=(), soft=.0030, tris=6500, h=.0025, box=((-.20, -.21, -.20), (.20, .19, .19)), around=4, shine=.30, deep=.25, fade=0):
@@ -149,7 +159,7 @@ class Sculpt(Hair):
 
     def mesh(s):
         """每个三角形归最近的一束管：贴图坐标顺着那一束走，换了束的地方把点拆开；颜色在相邻两束之间匀开，看不出接缝"""
-        v, f = mesh(s, *s.box, s.h, s.tris); c = v[f].mean(1); seg = s.L.query(c)[1]; t = f.ravel(); S = s.L.S[np.repeat(seg, 3)]; bare = np.repeat(s.L(c) > .0045, 3); key, first, inv = np.unique(np.column_stack([t, S * 2 + bare]), axis=0, return_index=True, return_inverse=True); t, S, bare = t[first], S[first], bare[first]; V = v[t]
+        v, f = mesh(s, *s.box, s.h, s.tris); c = v[f].mean(1); own = calm(f, s.L.S[s.L.query(c)[1]]); t = f.ravel(); S = np.repeat(own, 3); bare = np.repeat(s.L(c) > .0045, 3); key, first, inv = np.unique(np.column_stack([t, S * 2 + bare]), axis=0, return_index=True, return_inverse=True); t, S, bare = t[first], S[first], bare[first]; V = v[t]
         u, d = s.L.coord(V, s.near(V, S)); e = np.array([s.L.T[s.L.S == i].max() for i in range(len(s.S))]); k = np.clip(d / e[S], 0, 1)[:, None]; col = (s.base[S] * (1 - k * k) + s.tips[S] * k * k) * (.90 + .15 * np.minimum(1, k * 1.7)); wd = np.array([s.L.W[s.L.S == i].max() for i in range(len(s.S))])[S]; col = col * (1 + s.shine * (1 - 1.9 * np.clip(np.abs(u) / (wd * .92), 0, 1)[:, None] ** 1.6)); m = np.zeros((len(v), 4)); np.add.at(m, t, np.column_stack([col, np.ones(len(t))])); col = (m[:, :3] / np.maximum(m[:, 3:], 1))[t] * (1 - s.deep * rise(s.L(V), .001, .012))[:, None]          # 露在外面的底层（脖子后面那一片）画深，也不铺发丝
         out = [V, inv.reshape(-1, 3), unit(grad(s, V, .0006)), np.clip(col, 0, 1), np.clip((np.where(bare[:, None], PLAIN, np.column_stack([s.off[S, 0] + u / TILE[0], s.off[S, 1] + d / TILE[1]])) + [1, 0]) / [4, 8], 0, 1)]
         if s.top: q = s.top.mesh(); hid = s(q[0]) < -.0010; T = q[1][~hid[q[1]].all(1)]; w, i = np.unique(T, return_inverse=True); out = [np.vstack([a, b]) for a, b in zip(out, (q[0][w], i.reshape(-1, 3) + len(V), q[2][w], q[3][w], q[4][w]))]

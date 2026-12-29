@@ -47,13 +47,16 @@ def hides(q, o, F):
     r = Piece(o.name, lambda p: np.where(open_(p), .05, o.fn(p)), o.box, 0, 0, None, None); return r
 
 
+GRID = np.array([(i, j, 5 - i - j) for i in range(6) for j in range(6 - i) if max(i, j, 5 - i - j) < 5]) / 5           # 三角形里面和边上的取样点
+
+
 def visible(v, f, solid, upto=None, deep=.0021):
     """去掉藏在别的块里面的三角形，返回留下的点和重新编号的三角形；upto 以后的点不算（口腔、牙齿本来就在里面）"""
     inside = np.zeros(len(v), bool); n = len(v) if upto is None else upto
     for o in solid: inside[:n] |= near(o, v[:n]) < -deep
-    k = np.flatnonzero(inside[f].all(1)); c = v[f[k]].mean(1); mid = np.zeros(len(k), bool)                    # 三个角都埋住了，中间也埋住才算看不见（细长的面两头埋住、中间露着）
+    k = np.flatnonzero(inside[f].all(1)); m = len(GRID); c = np.einsum('ij,njk->nik', GRID, v[f[k]]).reshape(-1, 3); mid = np.zeros(len(c), bool)                    # 三个角都埋住了，中间各处也埋住才算看不见（细长的面两头埋住、中间露着，删掉就会漏出一道缝）
     for o in solid: mid |= near(o, c) < -deep * .5
-    f = np.delete(f, k[mid], 0); used, inv = np.unique(f, return_inverse=True); return used, inv.reshape(-1, 3)
+    f = np.delete(f, k[mid.reshape(-1, m).all(1)], 0); used, inv = np.unique(f, return_inverse=True); return used, inv.reshape(-1, 3)
 
 
 def joint(who, ears=True):
