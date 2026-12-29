@@ -48,10 +48,20 @@ def sweep(H, guides, n, w, h=.30, lift=(-.004, .001, .003), kind='leaf', seg=9, 
     w = w * r.uniform(1 - wvar, 1 + wvar, n); return locks(np.array(Q), np.array(M), w, w * h, kind)
 
 
+def steady(P, G):
+    """梢头往外翻成弯钩时，走向差不多顺着法线，发束该朝哪边就定不下来了：从那里起改成接着前一步的朝向转过去，免得拧成麻花"""
+    T = unit(np.gradient(P, axis=0)); N, a = [], 1.
+    for i, (t, g) in enumerate(zip(T, G)):
+        g = g - t * (g @ t); k = np.linalg.norm(g); a = min(a, float(rise(k, .35, .80))) if i else 1.; g = g / max(k, 1e-9)
+        if a < 1: m = N[-1] - t * (N[-1] @ t); g = g * a + m / max(np.linalg.norm(m), 1e-9) * (1 - a)
+        N.append(g / max(np.linalg.norm(g), 1e-9))
+    return np.array(N)
+
+
 def tress(pts, w, h, n=20, c=(0, 200, -.01)):
     """单独的一大束：pts 是 [(离中线, 第几行, 前后)…]，w h 是沿途的半宽、半厚；c 是发束背对着的那一点"""
     C = np.array([(x, Y(r), z) for x, r, z in pts], float); m = len(C); u = np.linspace(0, m - 1, n + 1); i = np.minimum(u.astype(int), m - 2); f = (u - i)[:, None]; a, b, d, e = C[np.maximum(i - 1, 0)], C[i], C[i + 1], C[np.minimum(i + 2, m - 1)]; P = .5 * (2 * b + (d - a) * f + (2 * a - 5 * b + 4 * d - e) * f * f + (3 * b - a - 3 * d + e) * f ** 3)
-    T = unit(np.gradient(P, axis=0)); G = P - V3(c[0], Y(c[1]), c[2]); G = unit(G - T * (G * T).sum(1)[:, None]); k = lambda v: np.interp(u, np.linspace(0, m - 1, len(v)), v) if np.ndim(v) else np.full(n + 1, float(v)); return (P, np.maximum(k(w), .0004), np.maximum(k(h), .0004), G)
+    T = unit(np.gradient(P, axis=0)); G = P - V3(c[0], Y(c[1]), c[2]); G = unit(G - T * (G * T).sum(1)[:, None]); k = lambda v: np.interp(u, np.linspace(0, m - 1, len(v)), v) if np.ndim(v) else np.full(n + 1, float(v)); return (P, np.maximum(k(w), .0004), np.maximum(k(h), .0004), steady(P, G))
 
 
 def flick(H, at, w, h, out=.022, up=9, run=44, turn=.20, n=14, seed=1, soft=False):
@@ -89,7 +99,7 @@ def trim(P, G, low, jit=.004, seed=0, least=3):
     return P[ok], G[ok], ok
 
 
-SHAPE = {'full': ([0, .10, .45, .74, .90, 1], [.86, 1, 1, .88, .56, .05]), 'wave': ([0, .10, .32, .56, .76, .90, 1], [.50, .82, 1, .97, .78, .46, .05]), 'leaf': ([0, .10, .38, .68, .88, 1], [.72, .92, 1, .80, .44, .02]), 'long': ([0, .10, .40, .80, .94, 1], [.45, .75, 1, .86, .48, .05]), 'soft': ([0, .10, .35, .80, .95, 1], [.55, .80, 1, .98, .80, .42]), 'root': ([0, .3, .7, .9, 1], [1, 1, .72, .38, .04]), 'feather': ([0, .10, .32, .56, .76, .90, 1], [.50, .80, 1, .88, .58, .25, .01]), 'curl': ([0, .15, .42, .70, .88, 1], [.60, .92, 1, .80, .42, .06])}
+SHAPE = {'hook': ([0, .10, .30, .68, .82, .92, 1], [.50, .74, .96, 1, .74, .42, .03]), 'bob': ([0, .10, .30, .84, .95, 1], [.50, .74, .96, 1, .82, .34]), 'full': ([0, .10, .45, .74, .90, 1], [.86, 1, 1, .88, .56, .05]), 'wave': ([0, .10, .32, .56, .76, .90, 1], [.50, .82, 1, .97, .78, .46, .05]), 'leaf': ([0, .10, .38, .68, .88, 1], [.72, .92, 1, .80, .44, .02]), 'long': ([0, .10, .40, .80, .94, 1], [.45, .75, 1, .86, .48, .05]), 'soft': ([0, .10, .35, .80, .95, 1], [.55, .80, 1, .98, .80, .42]), 'root': ([0, .3, .7, .9, 1], [1, 1, .72, .38, .04]), 'feather': ([0, .10, .32, .56, .76, .90, 1], [.50, .80, 1, .88, .58, .25, .01]), 'curl': ([0, .15, .42, .70, .88, 1], [.60, .92, 1, .80, .42, .06])}
 
 
 def locks(P, G, w, h, kind='leaf'):
@@ -107,7 +117,7 @@ class Hair:
 
     def mesh(s):
         """返回 点、三角形、法线、颜色、贴图坐标；埋在别的发束里的面去掉"""
-        V, F, N, C, U, o = [], [], [], [], [], 0; m = s.around + 1; a = np.linspace(-1, 1, m) * np.pi / 2; sa, ca = np.sin(a), np.cos(a)
+        V, F, N, C, U, E, o = [], [], [], [], [], [], 0; m = s.around + 1; a = np.linspace(-1, 1, m) * np.pi / 2; sa, ca = np.sin(a), np.cos(a)
         for i, (P, w, h, G) in enumerate(s.S):
             n = len(P); T = unit(np.gradient(P, axis=0)); B = unit(np.cross(G, T)); M = np.cross(T, B); w, h = np.asarray(w), np.asarray(h); d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
             top = P[:, None] + B[:, None] * (w[:, None] * sa)[..., None] + M[:, None] * (h[:, None] * ca ** .8)[..., None]; low = P - M * (h * 1.1)[:, None]; R = np.concatenate([top, low[:, None]], 1); slope = np.gradient(h, d)[:, None, None] * ca[None, :, None]
@@ -115,8 +125,8 @@ class Hair:
             j = np.arange(m + 1); j2 = (j + 1) % (m + 1); q = np.arange(n - 1)[:, None] * (m + 1); A, B2, C2, D = q + j, q + j2, q + (m + 1) + j2, q + (m + 1) + j; f = np.concatenate([np.stack([A, B2, C2], -1), np.stack([A, C2, D], -1)]).reshape(-1, 3); v = R.reshape(-1, 3); fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
             if (fn * nn.reshape(-1, 3)[f].mean(1)).sum() < 0: f = f[:, ::-1]
             W = w.max(); u = np.concatenate([sa, [0]]) * W / TILE[0]; uv = np.stack([np.tile(s.off[i, 0] + u, (n, 1)), np.tile((d / TILE[1] + s.off[i, 1])[:, None], (1, m + 1))], -1); t = (d / d[-1])[:, None]; col = (s.base[i] * (1 - t * t) + s.tips[i] * t * t) * (s.root + (1.08 - s.root) * np.minimum(1, t * 1.7)); gl = np.r_[1 + s.shine * (1 - 1.9 * np.abs(sa) ** 1.6), 1 - s.shine]
-            V.append(v); F.append(f + o); N.append(nn.reshape(-1, 3)); C.append((col[:, None] * gl[None, :, None]).reshape(-1, 3)); U.append(uv.reshape(-1, 2)); o += len(v)
-        V, F, N, C, U = np.vstack(V), np.vstack(F), np.vstack(N), np.vstack(C), np.vstack(U); hid = s.L(V) < -.0011
+            V.append(v); F.append(f + o); N.append(nn.reshape(-1, 3)); C.append((col[:, None] * gl[None, :, None]).reshape(-1, 3)); U.append(uv.reshape(-1, 2)); E.append(np.repeat(.0011 + .0024 * rise(t[:, 0], .72, .86), m + 1)); o += len(v)
+        V, F, N, C, U = np.vstack(V), np.vstack(F), np.vstack(N), np.vstack(C), np.vstack(U); hid = s.L(V) < -np.concatenate(E)          # 梢头弯得急，离自己太近的面别当成埋住了
         if s.cap: hid |= s.cap(V) < -.0012
         F = F[~hid[F].all(1)]; e = np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1); F = F[e > 2e-8]; used, inv = np.unique(F, return_inverse=True); U = (U + [1, 0]) / [4, 8]; return V[used], inv.reshape(-1, 3), N[used], np.clip(C[used], 0, 1), U[used]
 
@@ -208,11 +218,11 @@ def dress(id, H, h=.45, lift=(-.010, .004, .003), kind='curl', seg=16, views='fl
     """照 hairdo.py 里从设计稿描下来的中心线摆一头头发；从左侧看的那些左右各放一份。写在前面的是上面一层，up 是最上层比最下层多垫高多少"""
     r = np.random.default_rng(seed); J = []
     for v in views:
-        L = read(id, v); L = [([(np.radians(a * 1000), b) for a, b in q], w) for q, w in L] if v in 'aA' else L
-        for i, (q, w) in enumerate(L):
-            t = up * (1 - i / max(1, len(L) - 1)) + r.uniform(-.0006, .0006); J += [(k, q, w * wide, t) for k in ('lr' if v == 'l' else v.lower())]
-    C, S, n = spots(H, [(k, a, b) for k, q, _, _ in J for a, b in q]), [], 0
-    for k, q, w, t in J: m = len(q); P, G = spline(H, C[None, n:n + m], seg, np.interp(np.linspace(0, 1, m), np.linspace(0, 1, len(lift)), lift)[None] + t * np.minimum(1, np.linspace(0, 5, m))); n += m; S += locks(P, G, w, w * h, kind)
+        L = read(id, v)
+        for i, (q, e, w) in enumerate(L):
+            t = up * (1 - i / max(1, len(L) - 1)) + r.uniform(-.0006, .0006); J += [([(s or k, a, b) for k, a, b in q], e, w * wide, t) for s in (('l', 'r') if v == 'l' else (None,))]
+    C, S, n = spots(H, [p for q, *_ in J for p in q]), [], 0
+    for q, e, w, t in J: m = len(q); P, G = spline(H, C[None, n:n + m], seg, np.interp(np.linspace(0, 1, m), np.linspace(0, 1, len(lift)), lift)[None] + t * np.minimum(1, np.linspace(0, 5, m)) + e); n += m; S += locks(P, steady(P[0], G[0])[None], w, w * h, kind)
     return S
 
 
