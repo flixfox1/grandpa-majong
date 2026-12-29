@@ -1,0 +1,10 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "3D 廣東麻雀，單機版" },
+    { "name": "ability_desc", "value": "畀長輩玩嘅 3D 廣東麻雀" },
+    { "name": "reason_location", "value": "用大概位置查詢本地天氣，等牌局入面嘅天色同窗外一樣" },
+    { "name": "loading", "value": "擺緊枱，請稍等……" },
+    { "name": "load_failed", "value": "畫面出咗少少問題，重新開緊" },
+    { "name": "retry", "value": "重新打開" }
+  ]
+}

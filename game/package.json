@@ -1,0 +1,25 @@
+{
+  "name": "yueyun-mahjong",
+  "version": "1.0.0",
+  "private": true,
+  "description": "粤韵雀局：给长辈玩的 3D 广东麻将（HarmonyOS 平板单机版）",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "node build.mjs --dev --serve",
+    "build": "node build.mjs",
+    "preview": "node build.mjs --serve",
+    "harmony": "node tools/sync_harmony.mjs",
+    "check": "tsc --noEmit",
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/three": "0.188.0",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2"
+  }
+}

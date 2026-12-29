@@ -1,0 +1,10 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "3D Cantonese mahjong, single player" },
+    { "name": "ability_desc", "value": "3D Cantonese mahjong for elders" },
+    { "name": "reason_location", "value": "Approximate location is used to match the sky in the game with your local weather" },
+    { "name": "loading", "value": "Setting the table…" },
+    { "name": "load_failed", "value": "Something went wrong with the picture. Reopening." },
+    { "name": "retry", "value": "Reopen" }
+  ]
+}

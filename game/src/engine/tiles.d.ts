@@ -1,0 +1,18 @@
+export type Uid = number;
+export type TileType = number;
+export const WAN_CN: string[];
+export const HONOR_CN: string[];
+export const FLOWER_CN: string[];
+export function tileType(uid: Uid): TileType;
+export function isFlower(uid: Uid): boolean;
+export function isFlowerType(t: TileType): boolean;
+export function isHonorType(t: TileType): boolean;
+export function isSuitedType(t: TileType): boolean;
+export function suitOfType(t: TileType): number;
+export function rankOfType(t: TileType): number;
+export function flowerGroup(t: TileType): number;
+export function tileCode(t: TileType): string;
+export function parseTileCode(code: string): TileType;
+export function tileLabel(t: TileType, compact?: boolean): string;
+export function sortTiles(uids: Uid[]): Uid[];
+export function buildDeckUids(withFlowers?: boolean): Uid[];

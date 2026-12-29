@@ -1,0 +1,35 @@
+{
+  "app": {
+    // 签名：在 DevEco Studio 里打开 File > Project Structure > Signing Configs，
+    // 勾选「Automatically generate signature」并登录华为账号，这里会自动填好。
+    "signingConfigs": [],
+    "products": [
+      {
+        "name": "default",
+        "signingConfig": "default",
+        // 最低可安装的系统：HarmonyOS 5.0（API 12）；HarmonyOS 7.0.0.130 是 API 26，满足。
+        "compatibleSdkVersion": "5.0.0(12)",
+        "runtimeOS": "HarmonyOS",
+        "buildOption": {
+          "strictMode": {
+            "caseSensitiveCheck": true,
+            "useNormalizedOHMUrl": true
+          }
+        }
+      }
+    ],
+    "buildModeSet": [
+      { "name": "debug" },
+      { "name": "release" }
+    ]
+  },
+  "modules": [
+    {
+      "name": "entry",
+      "srcPath": "./entry",
+      "targets": [
+        { "name": "default", "applyToProducts": ["default"] }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "3D 广东麻将，单机版" },
+    { "name": "ability_desc", "value": "给长辈玩的 3D 广东麻将" },
+    { "name": "reason_location", "value": "用大概位置查询本地天气，让牌局里的天色和窗外一样" },
+    { "name": "loading", "value": "正在摆台，请稍等……" },
+    { "name": "load_failed", "value": "画面出了点小问题，正在重新打开" },
+    { "name": "retry", "value": "重新打开" }
+  ]
+}

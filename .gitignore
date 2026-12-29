@@ -1,0 +1,11 @@
+# 依赖和编译产物
+node_modules/
+dist/
+__pycache__/
+.DS_Store
+
+# 签名文件只留在自己电脑上，不要上传
+*.p12
+*.p7b
+*.cer
+*.csr
