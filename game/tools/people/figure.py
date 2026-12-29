@@ -15,7 +15,7 @@ class Figure:
     """脸：w 脸最宽处的半宽，at 最宽在第几行，chin 下巴在第几行，sq 腮帮子方不方，chw 下巴多宽；侧面的前沿：fore 额头、jaw 脸中段、tip 鼻尖、lipz 上唇、chz 下巴；
     nose 鼻子大小，nos mou 鼻头和嘴在第几行，bag 眼袋，jowl 腮边的肉，ear 耳朵大小，ey 耳朵中心在第几行。
     身体：rows 是衣服最外层的轮廓 [(第几行, 半宽, 前沿, 后沿)…]，armw legw 手臂、裤腿的粗细，crotch 裤裆在第几行，dome 光头：头顶鼓得圆一些（几成），flap 耳朵往外张开几度，eout 耳朵离脸侧多远，stand 站着（只用来和设计稿对照）"""
-    def __init__(s, w=.107, at=233, chin=303, sq=2.0, chw=.050, fore=.136, jaw=.136, tip=.157, lipz=.150, chz=.137, nose=1.0, nos=212, mou=250, bag=0.0, jowl=0.0, ear=1.0, ey=224, rows=None, stand=False, armw=1.0, legw=1.0, crotch=532, dome=0.0, flap=39, eout=.0125):
+    def __init__(s, w=.107, at=233, chin=303, sq=2.0, chw=.050, fore=.136, jaw=.136, tip=.157, lipz=.150, chz=.137, nose=1.0, nos=212, mou=250, bag=0.0, jowl=0.0, ear=1.0, ey=224, rows=None, stand=False, armw=1.0, legw=1.0, crotch=532, dome=0.0, flap=39, eout=.0125, nape=0.0):
         s.__dict__.update({k: v for k, v in locals().items() if k != 's'}); rows = rows or [(318, .060, .070, -.040), (340, .076, .092, -.040), (380, .080, .114, -.042), (420, .086, .121, -.050), (460, .096, .122, -.058), (500, .106, .120, -.064), (540, .104, .112, -.066)]; a, b = rows[0], rows[1]; s.rows = [(308, a[1] * .82, a[2] * .74, a[3] * .92), *rows]                                # 领口那一圈往脖子收
         S = V3(-.077, Y(350), .012); up, low = .073, .069
         if stand: E = S + up * unit([-.62, -.78, .02]); W = E + low * unit([-.54, -.84, .06]); s.side = V3(0, 0, 1), V3(0, 0, 1)
@@ -27,7 +27,7 @@ class Figure:
         """光滑的头形，不带五官和耳朵：宽宽的团子脸，下巴前面圆、底下平"""
         q = mir(p); y, c = Y(s.at), Y(s.chin); d = bun(q, (0, y, .012), s.w, min(.172, .124 - y), y - c + .002, s.jaw - .012, .092, 2.35, s.sq); d = add(d, egg(q, (0, .012, -.018), (.092, .122, .092)), .030); d = add(d, egg(q, (0, .022, .062), (.074, .066, s.fore - .063)), .034)
         if s.dome: d = add(d, egg(q, (0, .012, .002), V3(.1125, .110 * s.dome, .122)), .034)
-        return add(d, egg(q, (0, c + .0275, s.chz - .048), (s.chw, .0260, .0475)), .026)
+        d = add(d, egg(q, (0, c + .0275, s.chz - .048), (s.chw, .0260, .0475)), .026); return d + s.nape * rise(Y(205) - p[:, 1], 0, .067) * rise(.020 - p[:, 2], 0, .055) if s.nape else d          # nape：后脑勺底下往脖子收多少
 
     def head(s, p, ears=True):
         """ears=False 时不带耳朵：从头的中心往外看，每个方向只穿过表面一次，好在上面铺网格"""

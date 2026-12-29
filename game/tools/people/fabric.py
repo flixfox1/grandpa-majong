@@ -45,36 +45,37 @@ mixc = lambda a, b, t: tuple(int(round(x + (y - x) * t)) for x, y in zip(a, b))
 
 
 def leaf(C, o, x, y, a, L, wd, c, vein, curl=0.0):
-    """一片叶子：从 (x, y) 朝 a 长出去，长 L、半宽 wd"""
-    t = np.linspace(0, 1, 22); b = a + curl * t; px, py = x + np.cumsum(np.cos(b)) * L / 22, y + np.cumsum(np.sin(b)) * L / 22; s = wd * np.sin(np.pi * t ** .75) * (1 + .10 * np.sin(t * 26)); nx, ny = -np.sin(b), np.cos(b); up, dn = np.column_stack([px + nx * s, py + ny * s]), np.column_stack([px - nx * s, py - ny * s]); C.poly(o, np.vstack([up, dn[::-1]]), c); C.poly(o, np.vstack([np.column_stack([px, py]), dn[::-1]]), mixc(c, vein, .22)); C.line(o, np.column_stack([px, py])[:-2], vein, .9)
-    for i in range(4, 18, 3): C.line(o, [(px[i], py[i]), (px[i] + nx[i] * s[i] * .7 + np.cos(b[i]) * s[i] * .6, py[i] + ny[i] * s[i] * .7 + np.sin(b[i]) * s[i] * .6)], vein, .6); C.line(o, [(px[i], py[i]), (px[i] - nx[i] * s[i] * .7 + np.cos(b[i]) * s[i] * .6, py[i] - ny[i] * s[i] * .7 + np.sin(b[i]) * s[i] * .6)], vein, .6)
+    """一片叶子：从 (x, y) 朝 a 长出去，长 L、半宽 wd；边上两三道缓缓的弯，一半亮一半暗，中间一道叶脉"""
+    t = np.linspace(0, 1, 22); b = a + curl * t; px, py = x + np.cumsum(np.cos(b)) * L / 22, y + np.cumsum(np.sin(b)) * L / 22; s = wd * np.sin(np.pi * t ** .75) * (1 + .13 * np.sin(t * 13)); nx, ny = -np.sin(b), np.cos(b); up, dn = np.column_stack([px + nx * s, py + ny * s]), np.column_stack([px - nx * s, py - ny * s]); C.poly(o, np.vstack([up, dn[::-1]]), c); C.poly(o, np.vstack([np.column_stack([px, py]), dn[::-1]]), mixc(c, vein, .30)); C.line(o, np.column_stack([px, py])[:-2], mixc(c, vein, .8), .8)
+    for i in range(5, 17, 4): C.line(o, [(px[i], py[i]), (px[i] + nx[i] * s[i] * .7 + np.cos(b[i]) * s[i] * .6, py[i] + ny[i] * s[i] * .7 + np.sin(b[i]) * s[i] * .6)], mixc(c, vein, .5), .5); C.line(o, [(px[i], py[i]), (px[i] - nx[i] * s[i] * .7 + np.cos(b[i]) * s[i] * .6, py[i] - ny[i] * s[i] * .7 + np.sin(b[i]) * s[i] * .6)], mixc(c, vein, .6), .5)
 
 
 # —— 彩姨：蓝底牡丹 ——
 def petal(C, o, x, y, a, L, half, rim, mid, deep, line):
-    """一片花瓣：根部窄、外沿宽，边上有小波浪；外浅里深，加几道细纹"""
-    t = np.linspace(-1, 1, 25); q = L * (1 - .27 * np.abs(t) ** 3 + .040 * np.cos(t * 9.4)); S = np.column_stack([q * np.cos(a + t * half), q * np.sin(a + t * half)]); c = np.array([x, y]); C.poly(o, c + np.vstack([[0, 0], S + S / L * .0013]), line)
+    """一片花瓣：根部窄、外沿宽，边上有三道圆圆的波浪；外浅里深，加几道细纹"""
+    t = np.linspace(-1, 1, 31); q = L * (1 - .25 * np.abs(t) ** 2.6 + .034 * np.cos(t * 9.4)); S = np.column_stack([q * np.cos(a + t * half), q * np.sin(a + t * half)]); c = np.array([x, y]); C.poly(o, c + np.vstack([[0, 0], S + S / L * .0008]), line)
     for j in range(9): g = j / 8; C.poly(o, c + np.vstack([[0, 0], S * (1 - .74 * g)]), mixc(rim, mid, g * 1.7) if g < .59 else mixc(mid, deep, (g - .59) / .41))
-    for v in (-.60, -.30, 0, .30, .60): C.line(o, [(x + np.cos(a + v * half * (.75 + .25 * z)) * z * L, y + np.sin(a + v * half * (.75 + .25 * z)) * z * L) for z in (.34, .56, .82 - .22 * abs(v))], mixc(mid, deep, .75), .55)
+    for v in (-.60, -.30, 0, .30, .60): C.line(o, [(x + np.cos(a + v * half * (.75 + .25 * z)) * z * L, y + np.sin(a + v * half * (.75 + .25 * z)) * z * L) for z in (.34, .56, .82 - .22 * abs(v))], mixc(mid, deep, .6), .5)
 
 
 def peony(F, w=1024, h=384, seed=4):
-    r = np.random.default_rng(seed); n = cloud(w, h, (9, 23, 61), 1); base = blend(blend(np.full((h, w, 3), hx('#33445f'), float), hx('#293850'), (n - .45) * 2.6), hx('#3f5170'), (cloud(w, h, (13, 37, 90), 2) - .55) * 2.4); C = Canvas(F, Image.fromarray(base.astype(np.uint8)), w, h); rim, mid, deep, line = hx('#96a4b3'), hx('#7189a9'), hx('#4a668a'), hx('#33465f'); stem, green, pale, vein = hx('#7f868f'), hx('#7e8b9b'), hx('#919daa'), hx('#475874')
+    """藏青底上几朵大牡丹，灰蓝的藤和叶子绕着花把空的地方填满"""
+    r = np.random.default_rng(seed); n = cloud(w, h, (9, 23, 61), 1); base = blend(blend(np.full((h, w, 3), hx('#2c374c'), float), hx('#242e41'), (n - .45) * 2.6), hx('#364359'), (cloud(w, h, (13, 37, 90), 2) - .55) * 2.4); C = Canvas(F, Image.fromarray(base.astype(np.uint8)), w, h); rim, mid, deep, line = hx('#8a97a6'), hx('#677d9b'), hx('#435b7b'), hx('#344661'); stem, green, pale, vein = hx('#686d74'), hx('#667383'), hx('#7a8794'), hx('#3d4b61')
     def bloom(o, R, tilt=0.0):
         down = lambda A: sorted(A, key=lambda a: -np.sin(a))                    # 先画后面的，再画前面的
-        for a in down([tilt + i * TAU / 9 + r.normal(0, .07) for i in range(9)]): petal(C, o, 0, 0, a, R * r.uniform(.90, 1.06), .44, rim, mid, deep, line)
-        for a in down([tilt + .35 + i * TAU / 7 + r.normal(0, .07) for i in range(7)]): petal(C, o, 0, -.02 * R, a, R * r.uniform(.62, .72), .50, rim, mid, deep, line)
-        for a in (1.05, 2.09, 1.57): petal(C, o, 0, -.02 * R, a + tilt * .2, R * .46, .46, rim, mid, deep, line)
-        C.poly(o, polar(0, .15 * R, R * .13, np.linspace(0, TAU, 15)), hx('#4a5262')); [C.poly(o, polar(*polar(0, .16 * R, R * .075, i * TAU / 7)[0], R * .026, np.linspace(0, TAU, 8)), hx('#a9adb0')) for i in range(7)]
-        for a, L in ((.72, .56), (2.42, .56), (1.12, .52), (2.02, .52), (1.57, .47)): petal(C, o, 0, -.36 * R, a, R * L, .50, mixc(rim, (255, 255, 255), .12), mid, deep, line)
+        for a in down([tilt + i * TAU / 7 + r.normal(0, .07) for i in range(7)]): petal(C, o, 0, 0, a, R * r.uniform(.92, 1.06), .54, rim, mid, deep, line)
+        for a in down([tilt + .45 + i * TAU / 5 + r.normal(0, .07) for i in range(5)]): petal(C, o, 0, .02 * R, a, R * r.uniform(.62, .70), .64, rim, mid, deep, line)
+        for a in (.95, 2.19, 1.57): petal(C, o, 0, .02 * R, a + tilt * .2, R * .44, .50, rim, mid, deep, line)
+        C.poly(o, polar(0, .17 * R, R * .11, np.linspace(0, TAU, 15)), hx('#434b59')); [C.poly(o, polar(*polar(0, .18 * R, R * .065, i * TAU / 6)[0], R * .024, np.linspace(0, TAU, 8)), hx('#8d9194')) for i in range(6)]
+        for a, L in ((.62, .54), (2.52, .54), (1.16, .52), (1.98, .52), (1.57, .45)): petal(C, o, 0, -.36 * R, a, R * L, .56, mixc(rim, (255, 255, 255), .10), mid, deep, line)
     def spray(x, row, back, a, L, m=3):
-        o = C.spot(x, row, back); t = np.linspace(0, 1, 16); b = a + 1.4 * t * r.choice([-1, 1]); P = np.column_stack([np.cumsum(np.cos(b)), np.cumsum(np.sin(b))]) * L / 16; C.line(o, P, stem, 1.6)
-        for i in range(m): j = 5 + i * 4; leaf(C, o, *P[min(j, 15)], b[min(j, 15)] + (.95, -.95)[i % 2], L * r.uniform(.50, .68), L * .19, (green, pale)[i % 2], vein, r.normal(0, .5))
-        leaf(C, o, *P[-1], b[-1], L * .62, L * .20, pale, vein, .3)
-    spots = [(.046, 424, 0, .043), (-.053, 346, 0, .031), (-.055, 476, 0, .036), (.076, 494, 0, .022), (-.026, 414, 1, .052), (.060, 340, 1, .032), (.086, 478, 1, .030), (-.090, 486, 1, .025)]
+        o = C.spot(x, row, back); t = np.linspace(0, 1, 16); b = a + 1.4 * t * r.choice([-1, 1]); P = np.column_stack([np.cumsum(np.cos(b)), np.cumsum(np.sin(b))]) * L / 16; C.line(o, P, stem, 1.9)
+        for i in range(m): j = 5 + i * 4; leaf(C, o, *P[min(j, 15)], b[min(j, 15)] + (.95, -.95)[i % 2], L * r.uniform(.52, .70), L * .23, (green, pale)[i % 2], vein, r.normal(0, .5))
+        leaf(C, o, *P[-1], b[-1], L * .64, L * .24, pale, vein, .3)
+    spots = [(.044, 424, 0, .043), (-.053, 344, 0, .031), (-.055, 478, 0, .037), (.080, 490, 0, .024), (-.028, 416, 1, .050), (.058, 342, 1, .033), (.086, 480, 1, .030), (-.088, 484, 1, .027)]
     for x, row, back, R in spots:
         for i in range(4): a = i * TAU / 4 + r.uniform(0, 1.2); spray(x + np.cos(a) * R * .60 * (-1 if back else 1), row - np.sin(a) * R * 600, back, a, R * r.uniform(.66, .95), 2)
-    for x, row, back, a in ((-.036, 398, 0, 2.2), (-.028, 436, 0, .8), (.022, 352, 0, .8), (.030, 478, 0, -.5), (.066, 344, 0, 1.2), (-.086, 420, 0, 1.9), (.092, 400, 0, .9), (.020, 470, 1, 2.6), (-.022, 350, 1, .6), (.040, 384, 1, 2.0), (-.076, 350, 1, 1.0), (.092, 418, 1, 1.8), (-.094, 430, 1, 1.2)): spray(x, row, back, a, .032, 4)
+    for x, row, back, a in ((-.036, 396, 0, 2.2), (-.028, 440, 0, .8), (.022, 350, 0, .8), (.026, 480, 0, -.5), (.058, 352, 0, 1.2), (-.092, 440, 0, 1.9), (.096, 430, 0, .9), (.018, 470, 1, 2.6), (-.022, 348, 1, .6), (.040, 388, 1, 2.0), (-.070, 356, 1, 1.0), (.096, 430, 1, 1.8), (-.094, 424, 1, 1.2), (.034, 446, 1, 2.4)): spray(x, row, back, a, .036, 4)
     for x, row, back, R in spots: bloom(C.spot(x, row, back), R, r.uniform(-.3, .3))
     return C.done(84)
 
@@ -114,6 +115,12 @@ def smock(w=1024, h=384, seed=2):
     r = np.random.default_rng(seed); u = np.arange(w)[None] / w; row = 290 + (np.arange(h)[:, None] + .5) / h * 220; def_ = lambda n, k, p: np.sin(np.pi * (n * u + k * np.sin(TAU * (u * r.integers(2, 6) + r.random())) + p)); step = lambda a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((row - a) / (b - a), 0, 1))
     fine = np.abs(def_(76, .8, .0)) ** .7 * (.55 + .45 * np.abs(def_(31, 1.2, .2))); tight = np.abs(def_(88, .5, .3)) ** .6; wide = (.5 + .5 * def_(44, .7, .1)) * .6 + (.5 + .5 * def_(26, .9, .5)) * .4; band = np.sqrt(np.clip(1 - ((row - 432.5) / 7.5) ** 2, 0, 1)); z = fine * (1 - step(424, 427)) * (.42 + .30 * np.exp(-((row - 424) / 14) ** 2) + .30 * np.exp(-((row - 386) / 10) ** 2)); z = z + (band * (.75 + .55 * tight) + .1) * step(424, 426) * (1 - step(439, 441)); z = z + step(439, 441) * (wide * (.85 - .25 * step(446, 500)) + np.abs(def_(76, .8, .4)) * .45 * (1 - step(441, 466)))
     z = np.asarray(Image.fromarray((z / 1.6 * 255).clip(0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.0)), float) / 255 * 1.6; c = 1 - (1 - np.array([.76, .62, .70])) * np.clip(1 - z / .75, 0, 1)[..., None] ** 1.3; return webp(Image.fromarray((c * 255).clip(0, 255).round().astype(np.uint8)), 80), bumps(z, 1.9, 80)
+
+
+# —— 霞女：拉链 ——
+def zipper(w=16, h=32):
+    """一格是一颗齿：左半边是一条连着的金属边，右半边一颗齿、一道缝。顺着拉链平铺"""
+    k = 8; c = np.full((h * k, w * k, 3), [.86, .82, .77]); y, x = np.mgrid[:h * k, :w * k]; c[(x > .40 * w * k) & (np.abs(y - .5 * h * k) > .29 * h * k)] = [.17, .16, .19]; return webp(Image.fromarray((c * 255).round().astype(np.uint8)).filter(ImageFilter.GaussianBlur(k * .8)).resize((w, h), Image.LANCZOS), 90)
 
 
 # —— 志叔：斜纹领带、格子呢帽 ——
@@ -183,11 +190,27 @@ def threads():
     return streaks(seed=9, dark=.70)
 
 
+def strokes(w=192, h=384, seed=4, dark=.62, tint=(1., .925, .87), n=3):
+    """画出来的头发：宽而柔的明暗，每束上有两三道浅棕色的亮线，用在一片片叶子一样的厚发束上。dark 是底色相当于亮线的几成，tint 是亮线偏什么颜色，n 是一格里几道亮线。返回 (颜色, 法线)"""
+    r = np.random.default_rng(seed); x = np.arange(w)[None] / w; y = np.arange(h)[:, None] / h; u = x + .010 * np.sin(y * TAU + 1); z = np.zeros((h, w)); f = np.zeros((h, w)); near = lambda c, s: np.exp(-(((u - c + .5) % 1 - .5) / s) ** 2)
+    for k in range(2, 11): z += np.cos(TAU * (k * u + r.random())) * (1 + .6 * np.sin(TAU * (y * r.integers(1, 3) + r.random()))) * r.uniform(.6, 1.4) / k ** .35
+    z = np.clip(.5 + .22 * (z - z.mean()) / z.std(), 0, 1)
+    for i in range(n):
+        c = (i + r.uniform(.25, .75)) / n; a = .88 * np.clip(.35 + .85 * np.sin(TAU * (y + r.random())), 0, 1)
+        for o, s, k in ((0, .024, 1), (r.uniform(.045, .065) * r.choice((-1, 1)), .013, .75)): f = np.maximum(f, near(c + o + .008 * np.sin(TAU * (y * 2 + r.random())), s) * a * k * r.uniform(.75, 1))
+    f = f * (1 - np.exp(-((x - .27) / .05) ** 2 - ((y - .85) / .05) ** 2)); k = (dark + .15 * (z - .5) * (1 - f))[..., None] * np.array([.985, .99, 1.02]); k = k + (np.array(tint) - k) * f[..., None]; return webp(Image.fromarray((np.clip(k, 0, 1) * 255).round().astype(np.uint8)), 84), bumps(z * .8 + f * .5, .9, 84)
+
+
+def swirls():
+    """蓬松卷发：笔触和 strokes 一样，亮线淡得多"""
+    return strokes(seed=6, dark=.74, tint=(1., .955, .93), n=4)
+
+
 def carve(w=128, h=256, seed=3):
     """雕出来的头发上那几道柔和的沟：比发丝宽、比发丝软，用在白发上。返回 (颜色, 法线)"""
     r = np.random.default_rng(seed); x = np.arange(w)[None] / w; y = np.arange(h)[:, None] / h; E = [0, .30, .56, .80]; e = [c + .030 * np.sin(TAU * (y * (1 + i % 2) + r.random())) for i, c in enumerate(E)]; e.append(e[0] + 1); z = np.zeros((h, w)); u = (x - e[0]) % 1.0 + e[0]
     for i in range(4): a, b = e[i], e[i + 1]; t = (u - a) / (b - a); z = np.where((t >= 0) & (t < 1), np.sin(np.pi * np.clip(t, 0, 1)) ** .62 * (.72 + .28 * np.sin(TAU * (y + i * .3))), z)
-    return webp(Image.fromarray(np.repeat(((.91 + .09 * z) * 255).round().astype(np.uint8)[..., None], 3, 2)), 80), bumps(z, .52, 84)
+    return webp(Image.fromarray(np.repeat(((.925 + .075 * z) * 255).round().astype(np.uint8)[..., None], 3, 2)), 80), bumps(z, .44, 84)
 
 
 if __name__ == '__main__':

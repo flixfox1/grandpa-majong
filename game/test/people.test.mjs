@@ -36,7 +36,7 @@ test('眨眼：平均几秒一次，每次不到半秒，完全合上再完全�
   const p = await person('xia.glb'); p.look(new THREE.Vector3(0, 1.17, 4)); const at = []; let shut = false, from_ = 0, longest = 0;
   run(p, 120, (t) => { const k = value(p, 'blink'); if (!shut && k > 0.5) { shut = true; from_ = t; at.push(t); } if (shut && k < 0.32) { shut = false; longest = Math.max(longest, t - from_); } });          // 往下看时眼皮本来就垂着，最多 0.30
   assert.ok(at.length > 18 && at.length < 70, `两分钟眨了 ${at.length} 次`); assert.ok(longest < 0.4, `${longest}`); const gaps = at.slice(1).map((t, i) => t - at[i]); assert.ok(Math.max(...gaps) < 7); assert.ok(new Set(gaps.map((g) => g.toFixed(1))).size > 8, '间隔应该长短不一');
-  const q = await person('xia.glb'); q.lively = false; q.mixer.timeScale = 0; q.look(new THREE.Vector3(0, 1.4, 4)); run(q, 1); q.blink(); let top = 0; run(q, 0.3, () => { top = Math.max(top, value(q, 'blink')); }); assert.ok(top > 0.99); let low = 1; run(q, 1, () => { low = Math.min(low, value(q, 'blink')); }); assert.ok(low < 0.02, `往前看时眼睛应该完全张开，还合着 ${low}`);          // 可能刚好又眨一次，所以看这一秒里的最低值；眼珠本来就会微微颤动，差一点点没关系
+  const q = await person('xia.glb'); q.lively = false; q.mixer.timeScale = 0; q.jit = [0, 0]; q.jitLeft = 1e9; q.look(new THREE.Vector3(0, 1.5, 4)); run(q, 1); q.blink(); let top = 0; run(q, 0.3, () => { top = Math.max(top, value(q, 'blink')); }); assert.ok(top > 0.99); let low = 1; run(q, 1, () => { low = Math.min(low, value(q, 'blink')); }); assert.ok(low < 0.02, `往前看时眼睛应该完全张开，还合着 ${low}`);          // 可能刚好又眨一次，所以看这一秒里的最低值；眼珠平时会微微颤动，往下颤的时候眼皮跟着垂一点，这里先关掉
 });
 
 test('视线：看得准，转得动，但不会把脖子扭断', async () => {

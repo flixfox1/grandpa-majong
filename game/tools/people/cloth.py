@@ -86,6 +86,14 @@ def cord(P, r, color, sides=5):
     i = np.arange(n - 1)[:, None] * sides; j = np.arange(sides); k = (j + 1) % sides; F = np.concatenate([np.stack([i + j, i + k, i + sides + k], -1), np.stack([i + j, i + sides + k, i + sides + j], -1)]).reshape(-1, 3); return tube(P, r), lambda: (V, F, N, np.tile(dye(color), (len(V), 1)), np.zeros((len(V), 2)))
 
 
+def zipper(P, G, w, color):
+    """拉链的一排齿：顺着门襟铺一条窄带，中间稍微鼓起，齿画在贴图上（贴图坐标顺着长度从 0 到 1）。P 是沿途的点，G 是衣服的法线，w 是半宽，正负决定齿朝哪边。返回 Piece 要的 (距离场, 网格)"""
+    P = np.asarray(P, float); n = len(P); T = unit(np.gradient(P, axis=0)); B = unit(np.cross(T, G)) * np.sign(w); a = abs(w); d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; V = np.stack([P - B * a + G * .0004, P + G * .0017, P + B * a + G * .0008], 1).reshape(-1, 3); N = np.stack([unit(G - B * .6), G, unit(G + B * .6)], 1).reshape(-1, 3)
+    i = np.arange(n - 1)[:, None] * 3; j = np.arange(2); F = np.concatenate([np.stack([i + j, i + j + 1, i + j + 4], -1), np.stack([i + j, i + j + 4, i + j + 3], -1)]).reshape(-1, 3); q = V[F]
+    if (np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]) * N[F].mean(1)).sum() < 0: F = F[:, ::-1]
+    return tube(P, a), lambda: (V, F, N, np.tile(dye(color), (len(V), 1)), np.column_stack([np.tile([.05, .5, .95], n), np.repeat(d / d[-1], 3)]))
+
+
 def curve(pts, n=80):
     """穿过几个点的顺滑曲线"""
     C = np.asarray(pts, float); m = len(C); u = np.linspace(0, m - 1, n); i = np.minimum(u.astype(int), m - 2); f = (u - i)[:, None]; a, b, c, d = C[np.maximum(i - 1, 0)], C[i], C[i + 1], C[np.minimum(i + 2, m - 1)]
@@ -111,8 +119,8 @@ def loop(fn, low, r=.030, top=302, lift=.0022, n=140, span=165, sharp=1.6):
 def spaced(P, gap): s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; t = np.arange(gap / 2, s[-1], gap); return np.column_stack([np.interp(t, s, P[:, k]) for k in range(3)])
 
 
-def glasses(eye, w, h, r, z, y=0.0, round_=4.0, bridge=(.40, .0030), mid=None, ear=(.121, -.004, .014), end=(.124, -.012, -.010), temple=(.0052, .0026), brow=0.0):
-    """镜框。eye 是镜片中心离中线多远；w h 半宽半高；r 框有多粗（半径）；round_ 越大越方；bridge 鼻梁在多高（几成 h）、多粗；mid ear end 镜腿经过哪里、搭在耳朵哪里、收在哪；temple 镜腿半高、半厚；brow 上沿加粗。返回 (框, 镜片)"""
+def glasses(eye, w, h, r, z, y=0.0, round_=4.0, bridge=(.40, .0030), mid=None, ear=(.121, -.004, .014), end=(.124, -.012, -.010), temple=(.0052, .0026), brow=0.0, hinge=None):
+    """镜框。eye 是镜片中心离中线多远；w h 半宽半高；r 框有多粗（半径）；round_ 越大越方；bridge 鼻梁在多高（几成 h）、多粗；mid ear end 镜腿经过哪里、搭在耳朵哪里、收在哪；temple 镜腿半高、半厚；brow 上沿加粗；hinge 是镜框外上角接镜腿的那一块（偏多少, 半长宽高）。返回 (框, 镜片)"""
     def flat(q): x = q[:, 0] - eye; v = q[:, 1] - y; a, b, n = np.abs(x) / w, np.abs(v) / h, round_; e = (a ** n + b ** n) ** (1 / n) + 1e-6; return (e - 1) / np.maximum(np.hypot((a / e) ** (n - 1) / w, (b / e) ** (n - 1) / h), 1e-3), x, v
     bend = lambda x: z - 2.6 * np.clip(x - .020, 0, 1) ** 2                                           # 镜框顺着脸往后弯一点
     def strip(q, a, b):
@@ -120,7 +128,9 @@ def glasses(eye, w, h, r, z, y=0.0, round_=4.0, bridge=(.40, .0030), mid=None, e
         a, b = np.asarray(a, float), np.asarray(b, float); e = b - a; t = np.clip((q - a) @ e / (e @ e), 0, 1); v = q - a - t[:, None] * e; k = temple[0] / temple[1]; return (np.sqrt((v[:, 1] / k) ** 2 + v[:, 0] ** 2 + v[:, 2] ** 2) - temple[1]) * (1 + .5 * np.clip(np.abs(v[:, 1]) / temple[0], 0, 1))
     def frame(p):
         q = mir(p); e, x, v = flat(q); R = r + brow * rise(v, 0, h); c = R * .45; a, b = np.abs(e) - R + c, np.abs(q[:, 2] - bend(q[:, 0])) - r * .85 + c; d = np.hypot(np.maximum(a, 0), np.maximum(b, 0)) + np.minimum(np.maximum(a, b), 0) - c
-        d = add(d, rod(q, (0, y + h * bridge[0] + .0015, bend(0) + .0006), (eye - w * .98, y + h * bridge[0], bend(eye - w)), bridge[1]), .0030); s = V3(eye + w + r * .3, y + h * .46, bend(eye + w)); m = (s + np.asarray(ear)) / 2 if mid is None else mid; return add(add(add(d, strip(q, s, m), .0024), strip(q, m, ear), .0010), strip(q, ear, end), .0010)
+        d = add(d, rod(q, (0, y + h * bridge[0] + .0015, bend(0) + .0006), (eye - w * .98, y + h * bridge[0], bend(eye - w)), bridge[1]), .0030); s = V3(eye + w + r * .3, y + h * .46, bend(eye + w)); m = (s + np.asarray(ear)) / 2 if mid is None else mid
+        if hinge: d = add(d, slab(q, s + np.asarray(hinge[0]), hinge[1], .0030), .0030)
+        return add(add(add(d, strip(q, s, m), .0024), strip(q, m, ear), .0010), strip(q, ear, end), .0010)
     def lens(p): q = mir(p); e, x, v = flat(q); return np.maximum(e, np.abs(q[:, 2] - bend(q[:, 0])) - .0010)
     return frame, lens
 
@@ -185,9 +195,9 @@ def edge(F, p, t, low, r=.0036, up=463):
     return hem(F.torso(p, t) + .0006, (level(F, low, up)(p) - p[:, 1]) * np.where(p[:, 2] > .04, .75, 1.0), r)
 
 
-def mandarin(p, wide=.063, high=.0100, thick=.0050, notch=.70):
-    """立领：绕脖子一圈的带子，前低后高，正中开一个 V 字口"""
-    x, y, z = p.T; m = Y(313) - .215 * (z - .023); d = both(np.abs(loft(p, [(Y(296), wide - .004, .074, -.036), (Y(340), wide + .003, .084, -.040)], 2.1)) - thick, np.abs(y - m) - high, .004); c = np.where(z > .02, np.abs(x) - .0016 - notch * np.clip(y - (m - high), 0, 1), 1.0); return add(both(d, -c * .8, .008), both(both(np.abs(loft(p, [(Y(296), wide - .004, .074, -.036), (Y(340), wide + .003, .084, -.040)], 2.1)) - thick * .55, np.abs(y - m + high * .2) - high * .85, .002), -c * .8, .008), .001)
+def mandarin(p, wide=.063, high=.0100, thick=.0050, notch=.70, at=313, tilt=.215):
+    """立领：绕脖子一圈的带子，前低后高（tilt），中线在第 at 行，正中开一个 V 字口"""
+    x, y, z = p.T; m = Y(at) - tilt * (z - .023); d = both(np.abs(loft(p, [(Y(296), wide - .004, .074, -.036), (Y(340), wide + .003, .084, -.040)], 2.1)) - thick, np.abs(y - m) - high, .004); c = np.where(z > .02, np.abs(x) - .0016 - notch * np.clip(y - (m - high), 0, 1), 1.0); return add(both(d, -c * .8, .008), both(both(np.abs(loft(p, [(Y(296), wide - .004, .074, -.036), (Y(340), wide + .003, .084, -.040)], 2.1)) - thick * .55, np.abs(y - m + high * .2) - high * .85, .002), -c * .8, .008), .001)
 
 
 def slit(fn, ys, r=.0040, x=0.0):
