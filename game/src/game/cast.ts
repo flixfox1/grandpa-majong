@@ -7,20 +7,22 @@ export type Style = 'calm' | 'swift' | 'grand' | 'pong' | 'free';
 /** voice 用哪一把嗓子、rate 是音调高低（1 为原声） */
 export interface PersonSpec { name: string; voice: Exclude<VoiceId, 'narr'>; rate: number; style: Style }
 
-/** 所有能坐上牌桌的人。改名字、换嗓子、换打法都在这里 */
+/** 所有能坐上牌桌的人，换人画面就照这个次序排。改名字、换嗓子、换打法都在这里 */
 export const PEOPLE: Record<PersonId, PersonSpec> = {
-  xia: { name: '霞女', voice: 'choi', rate: 0.96, style: 'calm' },
-  hong: { name: '红红', voice: 'choi', rate: 1.03, style: 'swift' },
-  cai: { name: '彩姨', voice: 'choi', rate: 0.9, style: 'pong' },
   zhi: { name: '志叔', voice: 'fuk', rate: 1.04, style: 'grand' },
-  qiong: { name: '琼琼', voice: 'choi', rate: 1.1, style: 'swift' },
+  cai: { name: '彩姨', voice: 'choi', rate: 0.9, style: 'pong' },
+  xia: { name: '霞女', voice: 'choi', rate: 0.96, style: 'calm' },
   zhen: { name: '珍珍', voice: 'choi', rate: 1, style: 'grand' },
+  hong: { name: '红红', voice: 'choi', rate: 1.03, style: 'swift' },
+  qiong: { name: '琼琼', voice: 'choi', rate: 1.1, style: 'swift' },
   min: { name: '敏敏', voice: 'choi', rate: 1.06, style: 'pong' },
   fuk: { name: '福伯', voice: 'fuk', rate: 1, style: 'calm' },
   choi: { name: '彩姐', voice: 'choi', rate: 1, style: 'free' },
   ming: { name: '阿明', voice: 'ming', rate: 1, style: 'free' },
 };
 export const ROSTER = Object.keys(PEOPLE) as PersonId[];
+/** 虚构的三位：换人画面里单独放在最底下一排 */
+export const EXTRAS: readonly PersonId[] = ['fuk', 'choi', 'ming'];
 export const STYLE_NAME: Record<Style, string> = { calm: '打得稳，少放炮', swift: '手快，见牌就要', grand: '爱等大牌', pong: '最爱碰牌', free: '随意打' };
 
 /** 座位 0 是玩家自己，1 在右、2 在对面、3 在左 */

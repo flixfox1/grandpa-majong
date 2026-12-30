@@ -18,6 +18,14 @@ test('牌友名单：后来加入的七位都在，每人都有模型、两张�
   for (const [id, p] of Object.entries(S.PEOPLE)) { for (const f of [`models/people/${id}.glb`, `faces/${id}.webp`, `faces/${id}_v.webp`]) assert.ok(fs.existsSync(path.join(root, 'public', f)), f); assert.ok(lines[p.voice].greet && p.rate > 0.8 && p.rate < 1.2 && S.STYLE_NAME[p.style], id); }
 });
 
+test('换人画面的次序：志叔、彩姨排最前，虚构的三位单独放在最底下', () => {
+  assert.deepEqual(S.ROSTER.map((k) => S.PEOPLE[k].name), ['志叔', '彩姨', '霞女', '珍珍', '红红', '琼琼', '敏敏', '福伯', '彩姐', '阿明']); assert.deepEqual(S.ROSTER.slice(-3), S.EXTRAS);
+});
+
+test('琼琼的名字：繁体界面也照样写「琼琼」', async () => {
+  const { TC } = await load('src/ui/i18n.gen.ts'); assert.equal(TC['琼琼'], undefined); for (const [k, v] of Object.entries(TC)) assert.ok(!v.includes('瓊'), k); assert.equal(TC['红红'], '紅紅', '其他名字照常转成繁体');
+});
+
 test('换人：不管怎么换，四个座位都有人，也没有人坐两个位子', () => {
   const rng = C.createRng(5); let c = [...S.DEFAULT_CAST];
   for (let i = 0; i < 6000; i++) {

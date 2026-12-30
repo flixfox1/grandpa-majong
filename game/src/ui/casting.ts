@@ -1,4 +1,4 @@
-import { PEOPLE, ROSTER, SEAT_NAME, STYLE_NAME, nameOf, shuffleFoes, swapIn, type Cast, type PersonId, type Seat } from '../game/cast.js';
+import { EXTRAS, PEOPLE, ROSTER, SEAT_NAME, STYLE_NAME, nameOf, shuffleFoes, swapIn, type Cast, type PersonId, type Seat } from '../game/cast.js';
 import { face } from './art.js';
 import { T, h } from './dom.js';
 
@@ -33,7 +33,7 @@ export class Casting {
     this.seats.replaceChildren(...ORDER.map((k) => h('button', { class: k === s ? 'on' : '', 'aria-pressed': String(k === s), onclick: tap(() => this.go(k)) }, face(c[k]), h('span', {}, h('small', {}, T(SEAT_NAME[k])), h('b', {}, label(c[k]))))));
     this.title.textContent = T(s === 0 ? '换人' : '换对战人'); this.tip.textContent = s === 0 ? T('你想扮成谁？点一下就换') : T('点一张脸，就坐到{seat}', { seat: T(SEAT_NAME[s]) });
     const cell = (x: PersonId | 'me') => { const at = c.indexOf(x), here = at === s; return h('button', { class: here ? 'on' : '', 'aria-pressed': String(here), onclick: tap(() => this.put(swapIn(c, s, x))) }, face(x), h('b', {}, label(x)), at >= 0 && !here ? h('em', {}, T(SEAT_NAME[at])) : null); };
-    this.grid.replaceChildren(...(s === 0 ? [cell('me')] : []), ...ROSTER.map(cell));
+    const part = (extra: boolean) => ROSTER.filter((x) => EXTRAS.includes(x) === extra).map(cell); this.grid.replaceChildren(...(s === 0 ? [cell('me')] : []), ...part(false), h('hr'), ...part(true));
     this.foot.replaceChildren(h('button', { class: 'btn', onclick: tap(() => { if (this.seat === 0) this.seat = 3; this.put(shuffleFoes(c)); }) }, T('随机换对手')), h('button', { class: 'btn red', onclick: tap(() => this.close()) }, T('坐好了')));
     this.who.replaceChildren(h('b', {}, label(id)), h('span', {}, id === 'me' ? T('不扮别人，就用自己') : s === 0 ? T('吃碰胡都用{name}的声音', { name: label(id) }) : T(STYLE_NAME[PEOPLE[id].style])), ...(id === 'me' ? [] : [h('button', { class: 'btn', onclick: tap(() => this.hello()) }, T('打个招呼'))]));
   }
