@@ -12,10 +12,10 @@ world = lambda q: HC + K * np.asarray(q, float)
 
 
 class Figure:
-    """脸：w 脸最宽处的半宽，at 最宽在第几行，chin 下巴在第几行，sq 腮帮子方不方，chw 下巴多宽；侧面的前沿：fore 额头、jaw 脸中段、tip 鼻尖、lipz 上唇、chz 下巴；
+    """脸：w 脸最宽处的半宽，at 最宽在第几行，chin 下巴在第几行，sq 腮帮子方不方，rnd 从正面转到侧面的弯有多方（2 是椭圆），chw 下巴多宽；cheek 脸蛋 (离中线, 离耳朵平面往前, 几成大)，fw 额头鼓起来的那片半宽，muz 嘴这一圈半宽；侧面的前沿：fore 额头、jaw 脸中段、tip 鼻尖、lipz 上唇、chz 下巴；
     nose 鼻子大小，nos mou 鼻头和嘴在第几行，bag 眼袋，jowl 腮边的肉，ear 耳朵大小，ey 耳朵中心在第几行。
     身体：rows 是衣服最外层的轮廓 [(第几行, 半宽, 前沿, 后沿)…]，armw legw 手臂、裤腿的粗细，crotch 裤裆在第几行，dome 光头：头顶鼓得圆一些（几成），flap 耳朵往外张开几度，eout 耳朵离脸侧多远，etilt 耳朵下半截往里贴几度，dish 耳窝做浅多少（耳朵贴着脸时别挖穿），eslim ethin 耳朵窄到、薄到几成，stand 站着（只用来和设计稿对照）"""
-    def __init__(s, w=.107, at=233, chin=303, sq=2.0, chw=.050, fore=.136, jaw=.136, tip=.157, lipz=.150, chz=.137, nose=1.0, nos=212, mou=250, bag=0.0, jowl=0.0, ear=1.0, ey=224, rows=None, stand=False, armw=1.0, legw=1.0, crotch=532, dome=0.0, flap=39, eout=.0125, nape=0.0, etilt=0, dish=0.0, eslim=1.0, ethin=1.0):
+    def __init__(s, w=.107, at=233, chin=303, sq=2.0, chw=.050, rnd=2.16, cheek=(.065, .097, .66), fw=.075, muz=.035, fore=.136, jaw=.136, tip=.157, lipz=.150, chz=.137, nose=1.0, nos=212, mou=250, bag=0.0, jowl=0.0, ear=1.0, ey=224, rows=None, stand=False, armw=1.0, legw=1.0, crotch=532, dome=0.0, flap=39, eout=.0125, nape=0.0, etilt=0, dish=0.0, eslim=1.0, ethin=1.0):
         s.__dict__.update({k: v for k, v in locals().items() if k != 's'}); rows = rows or [(318, .060, .070, -.040), (340, .076, .092, -.040), (380, .080, .114, -.042), (420, .086, .121, -.050), (460, .096, .122, -.058), (500, .106, .120, -.064), (540, .104, .112, -.066)]; a, b = rows[0], rows[1]; s.rows = [(308, a[1] * .82, a[2] * .74, a[3] * .92), *rows]                                # 领口那一圈往脖子收
         S = V3(-.077, Y(350), .012); up, low = .073, .069
         if stand: E = S + up * unit([-.62, -.78, .02]); W = E + low * unit([-.54, -.84, .06]); s.side = V3(0, 0, 1), V3(0, 0, 1)
@@ -25,19 +25,20 @@ class Figure:
     # —— 头 ——
     def skull(s, p):
         """光滑的头形，不带五官和耳朵：宽宽的团子脸，下巴前面圆、底下平"""
-        q = mir(p); y, c = Y(s.at), Y(s.chin); d = bun(q, (0, y, .012), s.w, min(.172, .124 - y), y - c + .002, s.jaw - .012, .092, 2.35, s.sq); d = add(d, egg(q, (0, .012, -.018), (.092, .122, .092)), .030); d = add(d, egg(q, (0, .022, .062), (.074, .066, s.fore - .063)), .034)
+        q = mir(p); y, c = Y(s.at), Y(s.chin); d = bun(q, (0, y, .012), s.w, min(.172, .124 - y), y - c + .002, s.jaw - .012, .092, (s.rnd, 2.35), s.sq); d = add(d, egg(q, (0, .012, -.018), (.092, .122, .092)), .030); d = add(d, egg(q, (0, .022, .062), (s.fw, .066, s.fore - .063)), .034)
         if s.dome: d = add(d, egg(q, (0, .012, .002), V3(.1125, .110 * s.dome, .122)), .034)
         d = add(d, egg(q, (0, c + .0275, s.chz - .048), (s.chw, .0260, .0475)), .026); return d + s.nape * rise(Y(205) - p[:, 1], 0, .067) * rise(.020 - p[:, 2], 0, .055) if s.nape else d          # nape：后脑勺底下往脖子收多少
 
     def head(s, p, ears=True):
         """ears=False 时不带耳朵：从头的中心往外看，每个方向只穿过表面一次，好在上面铺网格"""
         q = mir(p); d = s.skull(p); n = s.nose; c, m = Y(s.chin), Y(s.mou)
-        d = add(d, egg(q, (.064, c + .072, .096), (.040, .036, .036)), .040)                                          # 脸蛋
+        d = add(d, egg(q, (s.cheek[0], c + .072, s.cheek[1]), V3(.040, .036, .036) * s.cheek[2]), .055)               # 脸蛋
         d = cut(d, egg(q, (.044, .000, .1535), (.034, .024, .0165)), .020)                                             # 眼窝，浅浅的
-        if s.bag: d = add(d, egg(q, (.049, -.0205, .1165), (.021, .0060, .0115 + .003 * s.bag)), .010)
-        if s.jowl: d = add(d, egg(q, (.050, c + .040, .098), V3(.026, .024, .026) * (.6 + .4 * s.jowl)), .024)
-        d = add(d, egg(q, (0, m + .0095, s.lipz - .0255), (.036, .0175, .0255)), .018); d = add(d, egg(q, (0, m - .0165, s.lipz - .0305), (.032, .0130, .0230)), .018)       # 嘴这一片圆圆地鼓出来：上唇在前，下唇收一点
-        y, t = Y(s.nos), s.tip; d = add(d, egg(q, (0, y + .009, t - .0335), V3(.0125, .0165, .0165) * n), .018); d = add(d, egg(q, (.0168 * n, y - .0008 * n, t - .0236), V3(.0084, .0086, .0118) * n), .005); d = add(d, egg(q, (0, y + .0012 * n, t - .0178 * n), V3(.0154, .0142, .0178) * n), .0035)          # 圆圆的蒜头鼻：中间一颗球，两边小小的鼻翼；鼻孔只画在贴图上，浅浅两道弧
+        if s.bag: d = add(d, egg(q, (.049, -.0205, .0925), (.021, .0060, .0115 + .003 * s.bag)), .010)
+        if s.jowl: d = add(d, egg(q, (.050, c + .040, .0835), V3(.026, .024, .026) * (.6 + .4 * s.jowl)), .024)
+        d = add(d, egg(q, (0, m + .0095, s.lipz - .0255), (s.muz, .0175, .0255)), .018); d = add(d, egg(q, (0, m - .0165, s.lipz - .0305), (s.muz - .004, .0130, .0230)), .018)       # 嘴这一片圆圆地鼓出来：上唇在前，下唇收一点
+        y, t = Y(s.nos), s.tip; sunk = lambda c, r: egg(np.column_stack([q[:, :2], c[2] + (q[:, 2] - c[2]) * np.where(q[:, 2] < c[2], .5, 1)]), c, V3(*r) * n)          # 后半截拉长，埋进脸里，鼻翼后面就没有凹缝
+        d = add(d, egg(q, (0, y + .009, t - .0335), V3(.0125, .0165, .0165) * n), .018); d = add(d, sunk((.0168 * n, y - .0008 * n, t - .0236), (.0084, .0086, .0118)), .0075); d = add(d, sunk((0, y + .0012 * n, t - .0178 * n), (.0154, .0142, .0178)), .0060)          # 圆圆的蒜头鼻：中间一颗球，两边小小的鼻翼；鼻孔只画在贴图上，浅浅两道弧
         d = add(d, rod(q, (0, Y(286), .012), (0, Y(330), .018), .0435, .045), .020)                                      # 脖子
         return add(d, s.ears(q), .005) if ears else d
 

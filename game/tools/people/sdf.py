@@ -46,8 +46,8 @@ def ring(p, c, axis, R, r):
 
 
 def bun(p, c, rx, up, down, front, back, n=2.3, m=2.0):
-    """圆鼓鼓的团子：左右对称，上下、前后的半径各写各的；n、m 越大，横截面、侧面越方；m 写成 (上, 下) 就上下不同"""
-    q = p - np.asarray(c, float); m = np.where(q[:, 1] > 0, *m) if isinstance(m, tuple) else m; x, y, z = np.abs(q[:, 0]) / rx, np.abs(q[:, 1]) / np.where(q[:, 1] > 0, up, down), np.abs(q[:, 2]) / np.where(q[:, 2] > 0, front, back); e = 1e-9
+    """圆鼓鼓的团子：左右对称，上下、前后的半径各写各的；n、m 越大，横截面、侧面越方；n 写成 (前, 后)、m 写成 (上, 下) 就两头不同"""
+    q = p - np.asarray(c, float); m = np.where(q[:, 1] > 0, *m) if isinstance(m, tuple) else m; n = np.where(q[:, 2] > 0, *n) if isinstance(n, tuple) else n; x, y, z = np.abs(q[:, 0]) / rx, np.abs(q[:, 1]) / np.where(q[:, 1] > 0, up, down), np.abs(q[:, 2]) / np.where(q[:, 2] > 0, front, back); e = 1e-9
     h = (x ** n + z ** n) ** (1 / n) + e; f = (h ** m + y ** m) ** (1 / m) + e; a = (h / f) ** (m - 1); g = np.sqrt((a * (x / h) ** (n - 1) / rx) ** 2 + (a * (z / h) ** (n - 1) / np.where(q[:, 2] > 0, front, back)) ** 2 + ((y / f) ** (m - 1) / np.where(q[:, 1] > 0, up, down)) ** 2)
     return (f - 1) / np.maximum(g, 1e-6)
 

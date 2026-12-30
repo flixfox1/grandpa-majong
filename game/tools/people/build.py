@@ -77,7 +77,7 @@ def heads(g, who, solid, world, M):
     """脸、眼球、睫毛"""
     from face import Face, MORPHS; F, tone = who['fig'], who['tone']; face = Face(F, who['look']); part = face.assemble(tone); place, T, uv, n0 = part['head']; mo = face.mo; poses = {'blink': dict(blink=1.), 'smile': dict(smile=1.), 'open': dict(open_=max(1.25, mo * 1.1)), 'shut': dict(open_=0.), 'lift': dict(lift=1.)}; P0 = place(); N0 = smooth(P0, T); sk = np.array([face.tag[i][0] == 'skin' for i in face.src]); ex = np.flatnonzero(sk); joined = joint(who); N0[ex] = unit(np.where((F.head(P0[ex]) < -.0004)[:, None], grad(joint(who, False), P0[ex], .0006), grad(joined, P0[ex], .0006)))
     others = [o for o in solid if o.name != 'head'] + [Piece('ears', lambda p: F.head(p) + .0008, q.box, 0, 0, None, None) for q in who['pieces'] if q.name == 'ears']; ao = np.ones(len(P0));          # 埋在耳朵底下的点也算看不见，不然暗的会漫到脸颊上
-    ao[:n0] = settle(shade(world, joined, P0[:n0], N0[:n0]), P0[:n0], T[(T < n0).all(1)], others); eye = np.array([t[0] in ('eye', 'lip') for t in face.tag])[face.src]; ao[:n0][eye] = np.maximum(ao[:n0][eye], .82); ao[:n0] = np.maximum(ao[:n0], .82 * (1 - rise(F.ears(mir(P0[:n0])), .004, .018)) * any(q.name == 'ears' for q in who['pieces'])); col = np.vstack([shaded('skin', np.ones((n0, 3)), ao[:n0]), face.extra]); keep, f = visible(P0, T, others, n0); out = F.head(P0[:n0]) > -.0004; who['cheek'] = (cKDTree(P0[:n0][out]), ao[:n0][out])
+    ft = T[(T < n0).all(1)]; ao[:n0] = blend(P0[:n0], ft, settle(shade(world, joined, P0[:n0], N0[:n0]), P0[:n0], ft, others), 2); eye = np.array([t[0] in ('eye', 'lip') for t in face.tag])[face.src]; ao[:n0][eye] = np.maximum(ao[:n0][eye], .82); ao[:n0] = np.maximum(ao[:n0], .82 * (1 - rise(F.ears(mir(P0[:n0])), .004, .018)) * any(q.name == 'ears' for q in who['pieces'])); col = np.vstack([shaded('skin', np.ones((n0, 3)), ao[:n0]), face.extra]); keep, f = visible(P0, T, others, n0); out = F.head(P0[:n0]) > -.0004; who['cheek'] = (cKDTree(P0[:n0][out]), ao[:n0][out])
     def deltas(fn, base, nrm, tri, sel):
         out = []
         for k in MORPHS:
@@ -86,7 +86,8 @@ def heads(g, who, solid, world, M):
             out.append((k, d[sel], (unit(nrm + smooth(p, tri) - smooth(base, tri)) - nrm)[sel] * (np.linalg.norm(d, axis=1)[sel, None] > 6e-7)))
         return out
     g.add('face', M['face'], P0[keep], f, N0[keep], col[keep], uv[keep], 'head', morph=deltas(place, P0, N0, T, keep)); lash, LT, LC = part['lash']; L0 = lash(); LN = np.tile([0., .35, .94], (len(L0), 1)); g.add('lash', M['lash'], L0, LT, LN, LC, None, 'head', morph=[(k, d, n * 0) for k, d, n in deltas(lash, L0, LN, LT, np.arange(len(L0)))])
-    v, t, n, uv2 = face.ball(); [g.add(name, M['eye'], v, t, n, np.ones((len(v), 3)), uv2, 'head', at=face.E * [s, 1, 1]) for name, s in (('eyeL', 1), ('eyeR', -1))]; return face, len(f) + len(LT) + 2 * len(t)
+    for name, s in (('eyeL', 1), ('eyeR', -1)): v, t, n, uv2 = face.ball(s); g.add(name, M['eye'], v, t, n, np.ones((len(v), 3)), uv2, 'head', at=face.E * [s, 1, 1])
+    return face, len(f) + len(LT) + 2 * len(t)
 
 
 def make(id, out=OUT, stand=False):

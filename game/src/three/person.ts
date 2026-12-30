@@ -112,13 +112,13 @@ export class Person {
     for (const [i, g] of [up, low, hand].entries()) { B[i].quaternion.slerp(above.invert().multiply(g), k); above = g; } B[0].updateWorldMatrix(false, true);
   }
 
-  /** 视线：眼睛先到，头随后跟上，身体再让一点；头在晃的时候眼睛反着转，始终盯住同一处 */
+  /** 视线：眼睛先到，头随后跟上，身体再让一点；头在晃的时候眼睛反着转，始终盯住同一处。低头只低一点点，剩下的交给眼睛：镜头比人略高，头一低就只剩头顶，笑眼也会变成吊眼 */
   private gaze(dt: number): void {
     const { neck, head, chest } = this.bones; let at = this.goal;
     if (!at) { if ((this.spotLeft -= dt) <= 0) this.wander(); at = this.spot; }
     head.getWorldPosition(w); v.subVectors(at, w).applyQuaternion(chest.getWorldQuaternion(q).invert()); const far = v.length() || 1, yaw = Math.atan2(v.x, v.z), pitch = Math.asin(clamp(v.y / far, -1, 1));
     if (Math.abs(yaw - this.lastYaw) > 0.35 && Math.random() < 0.6) this.blink(); this.lastYaw = yaw;
-    const y = this.yaw.to(reach(yaw * 0.78, 48 * D), dt), p = this.pitch.to(reach(pitch * 0.62, 24 * D), dt);
+    const y = this.yaw.to(reach(yaw * 0.78, 48 * D), dt), p = this.pitch.to(reach(pitch * 0.62, (pitch < 0 ? 14 : 24) * D), dt);
     neck.quaternion.multiply(q.setFromEuler(e.set(-p * 0.35, y * 0.38, -y * 0.05))); head.quaternion.multiply(q.setFromEuler(e.set(-p * 0.65, y * 0.62, -y * 0.10))); neck.updateWorldMatrix(false, true);
     if ((this.jitLeft -= dt) <= 0) { this.jitLeft = rnd(0.5, 1.7); this.jit = [rnd(-0.7, 0.7) * D, rnd(-0.5, 0.5) * D]; }
     v.copy(at); head.worldToLocal(v).sub(w.addVectors(this.eyes[0].position, this.eyes[1].position).multiplyScalar(0.5)); const ey = Math.atan2(v.x, Math.max(v.z, 0.02)) + this.jit[0], ep = Math.atan2(v.y, Math.hypot(v.x, v.z)) + this.jit[1];
@@ -135,7 +135,7 @@ export class Person {
   private lids(dt: number): void {
     if (this.lively && this.blinkT < 0 && (this.blinkLeft -= dt) <= 0) this.blink();
     let k = 0; if (this.blinkT >= 0) { const t = this.blinkT += dt; k = t < 0.07 ? t / 0.07 : t < 0.11 ? 1 : t < 0.27 ? 1 - ((t - 0.11) / 0.16) ** 0.7 : 0; if (t >= 0.27) { this.blinkT = -1; this.again = !this.again && Math.random() < 0.14; this.blinkLeft = this.again ? 0.09 : rnd(1.6, 5.8); } }
-    const low = clamp(-this.eyePitch / (9 * D), 0, 1) * 0.30; this.lid = low + (1 - low) * k;
+    const low = clamp(-this.eyePitch / (9 * D), 0, 1) * 0.18; this.lid = low + (1 - low) * k;
   }
 
   /** 嘴和眉：说话时嘴形让位给一张一合，笑意收住一半 */
