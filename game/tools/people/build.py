@@ -14,7 +14,7 @@ from figure import mir
 
 
 class Piece:
-    """一块网格：形状、颜色、贴图坐标、挂在哪。fn 是距离场；geo 给了就直接用现成的网格（头发）。hide=False 表示它不会挡住别的块（镜片、项链这类），limb 表示它跟着手臂走，blend 是明暗跟邻居匀几遍"""
+    """一块网格：形状、颜色、贴图坐标、挂在哪。fn 是距离场；geo 给了就直接用现成的网格（头发）。hide=False 表示它不会挡住别的块（镜片、项链这类），limb 表示它跟着手臂走，blend 是明暗跟邻居匀几遍；trim 是藏在别的块里面的要不要删掉，写成数字就是藏得比这还深的才删（松松的袖子里要多留一截胳膊）"""
     def __init__(s, name, fn, box, h, tris, mat, rgb, uv=None, bone=None, twin=None, hide=True, trim=True, ao=True, weights=None, geo=None, limb=False, blend=0): s.__dict__.update({k: v for k, v in locals().items() if k != 's'})
 
 
@@ -90,7 +90,7 @@ def heads(g, who, solid, world, M):
 
 
 def make(id, out=OUT, stand=False):
-    t0 = time.time(); from cast import CAST; from face import Face; import fabric; who = CAST[id](stand); fig, pieces, mats = who['fig'], who['pieces'], who['mats']; sways = who.get('sway', []); loose = {n for s in sways for n in s.on}; more = [b for s in sways for b in s.bones]; extras = dict(who['extras']); order = ORDER + [n for n, _, _ in more]
+    t0 = time.time(); from cast import CAST; from face import Face; import fabric; who = CAST[id](stand); fig, pieces, mats = who['fig'], who['pieces'], who['mats']; sways = who.get('sway', []); more = [b for s in sways for b in s.bones]; extras = dict(who['extras']); order = ORDER + [n for n, _, _ in more]
     extras['springs'] = [dict(bones=n, end=e, stiff=a, drag=b, grav=c, r=r) for s in sways for n, e, a, b, c, r in s.chains]; g = Glb(fig.joints, extras, more); f0 = Face(fig, who['look']); tex = {**who.get('tex', {}), 'face': f0.paint(who['tone']), 'iris': f0.iris()}
     k = mats['hair'].get('tex') if any(q.mat == 'hair' for q in pieces) else None; tex.update(zip((k, k + '_n'), getattr(fabric, k)()) if k else ())
     tx = {k: g.texture(v, k not in ('face', 'iris')) for k, v in tex.items()}; M = {k: g.material(k, **{**m, **{t: tx[m[t]] for t in ('tex', 'nrm') if t in m}}) for k, m in mats.items() if k in ('face', 'eye', 'lash') or any(q.mat == k for q in pieces)}; geo = {q.name: q.geo() if q.geo else mesh(q.fn, *q.box, q.h, q.tris) for q in pieces if q.name != 'head'}
@@ -100,8 +100,8 @@ def make(id, out=OUT, stand=False):
         nrm = rgb = uv = None; v, f = geo[q.name][:2]
         if q.geo: nrm, rgb, uv = geo[q.name][2:]
         if q.name == 'ears': k = (fig.head(v, False) - fig.head(v)) > .00004; f = f[k[f].any(1)]; u, i = np.unique(f, return_inverse=True); v, f = v[u], i.reshape(-1, 3)
-        if q.trim and not q.twin:                                           # 会飘的头发只按头来删，搭在衣服上的那一面要留着，飘起来才不会露出破口
-            u, f = visible(v, f, [hides(q, o, fig) for o in solid if o is not q and not (q.name == 'ears' and o.name == 'head') and not (q.name in loose and o.bone != 'head')], deep=.0060 if q.name == 'ears' else .0021); v = v[u]
+        if q.trim and not q.twin:                                           # 头会转、头发会飘，所以头上的东西和身上的东西互相不删（脖子伸进头里的那一截除外），不然一动就露出破口
+            u, f = visible(v, f, [hides(q, o, fig) for o in solid if o is not q and not (q.name == 'ears' and o.name == 'head') and (o.name == 'head' or (q.bone == 'head') == (o.bone == 'head'))], deep=.0060 if q.name == 'ears' else q.trim if q.trim is not True else .0021); v = v[u]
             if q.geo: nrm, rgb, uv = nrm[u], rgb[u], uv[u]
         if not len(f): continue
         own = joint(who) if q.name == 'skin' else q.fn; n = unit(grad(own, v, .0006)) if nrm is None else nrm; dim = shade(world if not q.twin else q.fn, own, v, n); dim = dim if q.twin or q.bone else .4 * dim + .6 * shade(apart[q.limb], own, v, n); ao = settle(dim, v, f, [o for o in solid if o is not q and not q.twin and not (q.name == 'ears' and o.name == 'head')]) if q.ao else np.ones(len(v))

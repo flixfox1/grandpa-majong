@@ -90,10 +90,10 @@ class Figure:
     def ankle(s): return V3(.0565, Y(673), .035) if s.stand else V3(.0575, Y(661), .112), rot((0, 1, 0), 5) @ rot((1, 0, 0), 0 if s.stand else 7)
 
     # —— 骨骼权重 ——
-    def weights(s, p, limb=False):
-        """顺序：root spine chest neck head armR foreR handR armL foreL handL。limb 表示这一块是手臂或袖子：过了肩头就只跟手臂走；别的块（衣身）只在肩头跟着动一点。小臂贴着肚子，不分开的话一抬手就会互相拉扯"""
+    def weights(s, p, limb=False, bend=1.0):
+        """顺序：root spine chest neck head armR foreR handR armL foreL handL。limb 表示这一块是手臂或袖子：过了肩头就只跟手臂走；别的块（衣身）只在肩头跟着动一点。小臂贴着肚子，不分开的话一抬手就会互相拉扯。bend 是胳膊肘那里跟着小臂转几成，蓬蓬的短袖要小一些，不然抬手时袖口会被带得翘起来"""
         y = p[:, 1]; w = np.zeros((len(p), 11)); a, b, c, d = rise(y, Y(520), Y(440)), rise(y, Y(430), Y(365)), rise(y, Y(332), Y(314)), rise(y, Y(312), Y(296)); T = np.column_stack([1 - a, a * (1 - b), a * b * (1 - c), a * b * c * (1 - d), a * b * c * d]); q = right(p); S, E, W = s.S, s.E, s.W
-        da = np.minimum(rod(q, S, E, .026), rod(q, E, W, .022)); k = rise(s.torso(p) - da, -.006, .026) * rise(-((q - S) @ unit(V3(1, .25, 0))), -.018, .026); a_, b_ = (np.clip((q - A) @ (B - A) / ((B - A) @ (B - A)), 0, 1) for A, B in ((S, E), (E, W))); t = np.where(np.linalg.norm(q - S - a_[:, None] * (E - S), axis=1) < np.linalg.norm(q - E - b_[:, None] * (W - E), axis=1), a_, 1 + b_); k = np.maximum(k, rise(t, .25, .75) * rise(.040 - da, 0, .012)) if limb else k * (1 - rise(t, .50, 1.0)); n = unit(unit(E - S) + unit(W - E)); f = rise((q - E) @ n, -.017, .017); h = rise((q - W) @ unit(W - E), -.013, .007); A = np.column_stack([1 - f, f * (1 - h), f * h]) * k[:, None]
+        da = np.minimum(rod(q, S, E, .026), rod(q, E, W, .022)); k = rise(s.torso(p) - da, -.006, .026) * rise(-((q - S) @ unit(V3(1, .25, 0))), -.018, .026); a_, b_ = (np.clip((q - A) @ (B - A) / ((B - A) @ (B - A)), 0, 1) for A, B in ((S, E), (E, W))); t = np.where(np.linalg.norm(q - S - a_[:, None] * (E - S), axis=1) < np.linalg.norm(q - E - b_[:, None] * (W - E), axis=1), a_, 1 + b_); k = np.maximum(k, rise(t, .25, .75) * rise(.040 - da, 0, .012)) if limb else k * (1 - rise(t, .50, 1.0)); n = unit(unit(E - S) + unit(W - E)); f = rise((q - E) @ n, -.017, .017) * bend; h = rise((q - W) @ unit(W - E), -.013, .007); A = np.column_stack([1 - f, f * (1 - h), f * h]) * k[:, None]
         w[:, :5] = T * (1 - k[:, None]); R = p[:, 0] < 0; w[R, 5:8] = A[R]; w[~R, 8:11] = A[~R]; return w
 
     # —— 右手，手腕在原点，手指朝 +z，掌心朝下 ——
