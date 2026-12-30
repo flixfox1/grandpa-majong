@@ -8,7 +8,7 @@ from multiprocessing import Pool
 from scipy.spatial import cKDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, '../../public/models/people'); sys.path.insert(0, HERE)
-from sdf import add, field, grad, mesh, rise, shade, unit
+from sdf import add, blend, field, grad, mesh, rise, shade, unit
 from glb import Glb, ORDER, lin
 from figure import mir
 
@@ -30,13 +30,6 @@ def settle(a, v, f, others):
     e = np.vstack([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); e = np.vstack([e, e[:, ::-1]]); w = (~hid).astype(float); a = a * w
     for _ in range(6): s, k = a * w * 4, w * 4; np.add.at(s, e[:, 0], a[e[:, 1]] * w[e[:, 1]]); np.add.at(k, e[:, 0], w[e[:, 1]]); n = np.where(k > 0, s / np.maximum(k, 1e-9), a); a = np.where(hid, n, a); w = np.where(hid & (k > 0), 1.0, w)
     return np.where(w > 0, a, 0.6)
-
-
-def blend(v, f, a, turns):
-    """同一个位置的点算一个点，跟邻居匀几遍"""
-    _, k = np.unique(np.round(v, 6), axis=0, return_inverse=True); k = k.ravel(); T = k[f]; e = np.vstack([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]); e = np.vstack([e, e[:, ::-1]]); m = k.max() + 1; c = np.bincount(k, a, m) / np.bincount(k, minlength=m); w = 1 + np.bincount(e[:, 0], minlength=m)
-    for _ in range(turns): c = (c + np.bincount(e[:, 0], c[e[:, 1]], m)) / w
-    return c[k]
 
 
 def shaded(kind, rgb, ao):

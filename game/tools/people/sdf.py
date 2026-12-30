@@ -150,6 +150,13 @@ class Locks:
 
 
 # —— 表面 → 网格 ——
+def blend(v, f, a, turns):
+    """同一个位置的点算一个点，跟邻居匀几遍"""
+    _, k = np.unique(np.round(v, 6), axis=0, return_inverse=True); k = k.ravel(); T = k[f]; e = np.vstack([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]); e = np.vstack([e, e[:, ::-1]]); m = k.max() + 1; c = np.bincount(k, a, m) / np.bincount(k, minlength=m); w = 1 + np.bincount(e[:, 0], minlength=m)
+    for _ in range(turns): c = (c + np.bincount(e[:, 0], c[e[:, 1]], m)) / w
+    return c[k]
+
+
 def grad(fn, p, e=.0007):
     g = np.empty_like(p)
     for i in range(3): o = np.zeros(3); o[i] = e; g[:, i] = fn(p + o) - fn(p - o)
